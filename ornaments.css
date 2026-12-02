@@ -76,42 +76,42 @@
 }
 
 .sprout-leaf-left {
-  transform-origin: 48.4% 43.75%;
+  transform-origin: 47% 56%;
   --sway-forward: 3.2deg;
   --sway-back: -1.8deg;
   animation: ornament-sway 5.6s ease-in-out infinite;
 }
 
 .sprout-leaf-right {
-  transform-origin: 54.7% 47.5%;
+  transform-origin: 58% 58%;
   --sway-forward: 2.3deg;
   --sway-back: -2.4deg;
   animation: ornament-sway 6.4s -1.7s ease-in-out infinite;
 }
 
 .sapling-plant {
-  transform-origin: 50% 79%;
+  transform-origin: 50% 79.5%;
   --sway-forward: 1.75deg;
   --sway-back: -1.35deg;
   animation: ornament-sway 7.1s ease-in-out infinite;
 }
 
 .sapling-crown-left {
-  transform-origin: 26% 38.5%;
+  transform-origin: 27% 48%;
   --sway-forward: 2.5deg;
   --sway-back: -1.3deg;
   animation: ornament-sway 6.7s -.9s ease-in-out infinite;
 }
 
 .sapling-crown-right {
-  transform-origin: 73% 37%;
+  transform-origin: 70% 37%;
   --sway-forward: 1.3deg;
   --sway-back: -2.4deg;
   animation: ornament-sway 7.4s -2.3s ease-in-out infinite;
 }
 
 .sapling-crown-top {
-  transform-origin: 51% 30%;
+  transform-origin: 56% 26.5%;
   --sway-forward: 1.35deg;
   --sway-back: -1.7deg;
   animation: ornament-sway 7.9s -1.3s ease-in-out infinite;
