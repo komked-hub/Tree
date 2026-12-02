@@ -1,10 +1,11 @@
 import {
-  VILLAGES, HOMES_PER_VILLAGE, createHomes, findHomes, loadDraft, loadPublished,
+  ORNAMENT_LABELS, VILLAGES, createHomes, findHomes, loadDraft, loadPublished,
   numberLabel, onCommittedInput, saveDraft,
 } from './content.js';
+import { createOrnament } from './ornaments.js';
 import {
-  WORLD_WIDTH, CAMERA_HEIGHT, GROUND_Y, FLOOR_COUNT, cameraForFloor, cameraForHome,
-  createWorld, floorAt, floorForHome, visiblePlaces,
+  WORLD_WIDTH, CAMERA_HEIGHT, cameraForFloor, cameraForHome,
+  createLayout, createWorld, floorAt, floorForHome, visiblePlaces,
 } from './world.js';
 
 const byId = id => document.getElementById(id);
@@ -28,12 +29,13 @@ const frame = byId('scene-frame');
 const scene = byId('scene');
 const houses = byId('houses');
 const floorSlider = byId('floor-slider');
-floorSlider.max = FLOOR_COUNT;
 const searchDialog = byId('search-dialog');
 const searchInput = byId('search-input');
 const results = byId('results');
 const moreResults = byId('more-results');
 const homeDialog = byId('home-dialog');
+const roomOrnament = byId('room-ornament');
+const ornamentDialog = byId('ornament-dialog');
 const menuButton = byId('menu-button');
 const menu = byId('main-menu');
 const signArea = byId('sign-area');
@@ -42,6 +44,7 @@ const directoryInput = byId('directory-search');
 const directoryPageSelect = byId('directory-page');
 const settingsStatus = byId('settings-status');
 const contributorId = byId('contributor-id');
+const contributorVillage = byId('contributor-village');
 const contributorName = byId('contributor-name');
 const contributorNote = byId('contributor-note');
 const importFile = byId('import-content');
@@ -60,10 +63,19 @@ let directoryPage = 0;
 let directoryPageSize = 24;
 
 const published = await loadPublished();
-let content = loadDraft() ?? published;
-let homes = createHomes(content);
+let content = loadDraft(published.revision) ?? published;
+let homes;
+let villages;
+function rebuildHomes() {
+  homes = createHomes(content);
+  villages = Object.fromEntries(VILLAGES.map(village => {
+    const houses = homes.filter(home => home.village === village);
+    return [village, { houses, layout: createLayout(houses.length) }];
+  }));
+}
+rebuildHomes();
 const world = createWorld(byId('world-canvas'), () => {
-  if (currentRoute === 'world') world.draw(currentVillage, cameraY);
+  if (currentRoute === 'world') world.draw(currentVillage, villages[currentVillage].layout, cameraY);
 });
 
 function makeHomeButton(home) {
@@ -73,7 +85,7 @@ function makeHomeButton(home) {
   button.type = 'button';
   button.className = 'house';
   button.dataset.home = home.id;
-  button.setAttribute('aria-label', `${home.title} 방문`);
+  button.setAttribute('aria-label', `${home.title} ${numberLabel(home.id)}호 방문`);
   button.title = home.title;
 
   const sprite = document.createElement('span');
@@ -82,17 +94,17 @@ function makeHomeButton(home) {
   const column = index % atlasColumns;
   const row = Math.floor(index / atlasColumns);
   sprite.style.backgroundPosition = `${column / (atlasColumns - 1) * 100}% ${row / (atlasRows - 1) * 100}%`;
-  const number = document.createElement('span');
-  number.className = 'house-number';
-  number.textContent = numberLabel(home.id);
-  button.append(sprite, number);
+  const name = document.createElement('span');
+  name.className = 'house-name';
+  name.textContent = home.sample ? numberLabel(home.id) : home.person;
+  button.append(sprite, name);
   button.addEventListener('click', () => openHome(home, button));
   return button;
 }
 
 function updateHouses(places) {
-  const offset = VILLAGES.indexOf(currentVillage) * HOMES_PER_VILLAGE;
-  const visible = new Set(places.map(place => place.position + offset + 1));
+  const seats = villages[currentVillage].houses;
+  const visible = new Set(places.map(place => seats[place.position].id));
   for (const [id, button] of onScreenHomes) {
     if (visible.has(id)) continue;
     if (document.activeElement === button) explorer.focus({ preventScroll: true });
@@ -100,7 +112,7 @@ function updateHouses(places) {
     onScreenHomes.delete(id);
   }
   for (const { position, x, y } of places) {
-    const home = homes[position + offset];
+    const home = seats[position];
     let button = onScreenHomes.get(home.id);
     if (!button) {
       button = makeHomeButton(home);
@@ -114,21 +126,21 @@ function updateHouses(places) {
 }
 
 function showCamera(y) {
-  cameraY = Math.max(0, Math.min(GROUND_Y, y));
+  const { houses: seats, layout } = villages[currentVillage];
+  cameraY = Math.max(0, Math.min(layout.groundY, y));
   cameraByVillage[currentVillage] = cameraY;
-  world.draw(currentVillage, cameraY);
-  const places = visiblePlaces(currentVillage, cameraY);
+  world.draw(currentVillage, layout, cameraY);
+  const places = visiblePlaces(currentVillage, layout, cameraY);
   updateHouses(places);
 
-  const floor = floorAt(cameraY);
-  const lawn = floor === FLOOR_COUNT;
-  const height = FLOOR_COUNT - floor;
-  const offset = VILLAGES.indexOf(currentVillage) * HOMES_PER_VILLAGE;
+  const floor = floorAt(layout, cameraY);
+  const lawn = floor === layout.floors;
+  const height = layout.floors - floor;
   let range = '가지와 다리로 이어진 나무';
   if (lawn) {
-    range = '나무 아래 정원';
+    range = layout.homeCount ? '나무 아래 정원' : '등록된 집이 없습니다';
   } else if (places.length) {
-    range = `집 ${numberLabel(places[0].position + offset + 1)}–${numberLabel(places.at(-1).position + offset + 1)}`;
+    range = `집 ${numberLabel(seats[places[0].position].id)}–${numberLabel(seats[places.at(-1).position].id)}`;
   }
 
   byId('floor-name').textContent = lawn ? '잔디 광장' : `${height}층`;
@@ -136,25 +148,29 @@ function showCamera(y) {
   byId('scene-caption').textContent = lawn ? '가을빛이 내려앉은 잔디 광장' : '등불이 켜진 집을 눌러 방문하세요';
   byId('floor-up').disabled = floor === 0;
   byId('floor-down').disabled = lawn;
+  floorSlider.max = layout.floors;
+  floorSlider.disabled = !layout.floors;
   floorSlider.value = height;
   floorSlider.setAttribute('aria-valuetext', lawn ? '잔디 광장' : `${height}층`);
-  floorSlider.style.setProperty('--progress', `${(1 - cameraY / GROUND_Y) * 100}%`);
+  floorSlider.style.setProperty('--progress', `${layout.groundY ? (1 - cameraY / layout.groundY) * 100 : 0}%`);
 }
 
 function goToCamera(y) {
   if (currentRoute !== 'world') return;
-  explorer.scrollTo({ top: y * scrollScale, behavior: 'instant' });
-  showCamera(y);
+  const limit = villages[currentVillage].layout.groundY;
+  const target = Math.max(0, Math.min(limit, y));
+  explorer.scrollTo({ top: target * scrollScale, behavior: 'instant' });
+  showCamera(target);
 }
 
-function sizeWorld() {
+function sizeWorld(target = cameraByVillage[currentVillage]) {
   if (currentRoute !== 'world' || !explorer.clientHeight || !frame.clientHeight) return;
   const height = explorer.clientHeight;
   byId('world-track').style.setProperty('--view-height', `${height}px`);
   scrollScale = Math.max(.8, frame.clientHeight / CAMERA_HEIGHT);
   world.resize(frame.clientWidth / frame.clientHeight);
-  byId('world-track').style.setProperty('--track-height', `${height + GROUND_Y * scrollScale}px`);
-  goToCamera(cameraByVillage[currentVillage]);
+  byId('world-track').style.setProperty('--track-height', `${height + villages[currentVillage].layout.groundY * scrollScale}px`);
+  goToCamera(target);
 }
 
 explorer.addEventListener('scroll', () => {
@@ -163,11 +179,11 @@ explorer.addEventListener('scroll', () => {
     scrollFrame = null;
     if (currentRoute !== 'world') return;
     const end = explorer.scrollHeight - explorer.clientHeight;
-    showCamera(explorer.scrollTop >= end - 1 ? GROUND_Y : explorer.scrollTop / scrollScale);
+    showCamera(explorer.scrollTop >= end - 1 ? villages[currentVillage].layout.groundY : explorer.scrollTop / scrollScale);
   });
 }, { passive: true });
 
-const worldResize = new ResizeObserver(sizeWorld);
+const worldResize = new ResizeObserver(() => sizeWorld());
 worldResize.observe(explorer);
 worldResize.observe(frame);
 
@@ -184,13 +200,14 @@ function applyVillageLabels() {
   });
   for (const id of VILLAGES) {
     byId('directory-village').querySelector(`option[value="${id}"]`).textContent = content.villages[id].title;
+    contributorVillage.querySelector(`option[value="${id}"]`).textContent = content.villages[id].title;
   }
 }
 
 function switchVillage(village, target = cameraByVillage[village]) {
   currentVillage = village;
   applyVillageLabels();
-  if (currentRoute === 'world') goToCamera(target);
+  if (currentRoute === 'world') sizeWorld(target);
 }
 
 document.querySelectorAll('.village-tab').forEach(button => {
@@ -199,17 +216,25 @@ document.querySelectorAll('.village-tab').forEach(button => {
     switchVillage(button.dataset.village);
   });
 });
-byId('floor-up').addEventListener('click', () => goToCamera(cameraForFloor(floorAt(cameraY) - 1)));
-byId('floor-down').addEventListener('click', () => goToCamera(cameraForFloor(floorAt(cameraY) + 1)));
+function stepFloor(direction) {
+  const layout = villages[currentVillage].layout;
+  goToCamera(cameraForFloor(layout, floorAt(layout, cameraY) + direction));
+}
+byId('floor-up').addEventListener('click', () => stepFloor(-1));
+byId('floor-down').addEventListener('click', () => stepFloor(1));
 byId('jump-top').addEventListener('click', () => goToCamera(0));
-byId('jump-ground').addEventListener('click', () => goToCamera(GROUND_Y));
-floorSlider.addEventListener('input', () => goToCamera(cameraForFloor(FLOOR_COUNT - Number(floorSlider.value))));
+byId('jump-ground').addEventListener('click', () => goToCamera(villages[currentVillage].layout.groundY));
+floorSlider.addEventListener('input', () => {
+  const layout = villages[currentVillage].layout;
+  goToCamera(cameraForFloor(layout, layout.floors - Number(floorSlider.value)));
+});
 
 function makeSign(home) {
   const sign = document.createElement('button');
   sign.type = 'button';
   sign.className = 'wood-sign';
   sign.dataset.signVillage = home.village;
+  if (Array.from(home.person).length > 10) sign.classList.add('long-sign-name');
   sign.setAttribute('aria-label', `${home.person}, ${numberLabel(home.id)}호${home.sample ? ', 예시 이름' : ''}`);
   sign.title = `${home.person} · ${numberLabel(home.id)}호`;
   const name = document.createElement('span');
@@ -382,7 +407,7 @@ function openSearch() {
 
 function locate(home) {
   if (currentRoute !== 'world') navigate('world');
-  switchVillage(home.village, cameraForHome(home.position));
+  switchVillage(home.village, cameraForHome(villages[home.village].layout, home.position));
   return onScreenHomes.get(home.id);
 }
 
@@ -394,7 +419,8 @@ function openHome(home, invoker) {
   } else {
     lastFocus = invoker ?? document.activeElement;
   }
-  byId('home-village').textContent = `${content.villages[home.village].title} · ${floorForHome(home.position)}층 · ${numberLabel(home.id)}호`;
+  const floor = floorForHome(villages[home.village].layout, home.position);
+  byId('home-village').textContent = `${content.villages[home.village].title} · ${floor}층 · ${numberLabel(home.id)}호`;
   byId('home-title').textContent = home.title;
   const note = byId('home-note');
   note.textContent = home.note;
@@ -403,6 +429,14 @@ function openHome(home, invoker) {
   if (currentRoute === 'world') byId('home-return').textContent = '마을로 돌아가기 ↗';
   byId('home-locate').hidden = currentRoute === 'world';
   byId('room-image').src = `assets/world/${home.village}-interior.webp`;
+  roomOrnament.hidden = !home.ornament;
+  roomOrnament.replaceChildren();
+  if (home.ornament) {
+    roomOrnament.dataset.village = home.village;
+    roomOrnament.dataset.ornament = home.ornament;
+    roomOrnament.setAttribute('aria-label', `${ORNAMENT_LABELS[home.ornament]} 자세히 보기`);
+    roomOrnament.append(createOrnament(home.ornament));
+  }
   homeDialog.showModal();
 }
 
@@ -415,7 +449,15 @@ moreResults.addEventListener('click', () => {
   renderSearch();
   results.children[previousLimit]?.focus();
 });
-for (const dialog of [searchDialog, homeDialog]) {
+roomOrnament.addEventListener('click', () => {
+  const ornament = activeHouse?.ornament;
+  if (!ornament) return;
+  byId('ornament-title').textContent = ORNAMENT_LABELS[ornament];
+  byId('ornament-preview').replaceChildren(createOrnament(ornament));
+  ornamentDialog.showModal();
+});
+ornamentDialog.addEventListener('close', () => byId('ornament-preview').replaceChildren());
+for (const dialog of [searchDialog, homeDialog, ornamentDialog]) {
   dialog.addEventListener('click', event => {
     if (dialog !== event.target) return;
     const bounds = dialog.getBoundingClientRect();
@@ -425,6 +467,7 @@ for (const dialog of [searchDialog, homeDialog]) {
 }
 homeDialog.addEventListener('close', () => {
   if (lastFocus?.isConnected) lastFocus.focus({ preventScroll: true });
+  roomOrnament.replaceChildren();
   activeHouse = null;
   lastFocus = null;
 });
@@ -448,14 +491,14 @@ function refreshSite() {
   applyVillageLabels();
   for (const button of onScreenHomes.values()) button.remove();
   onScreenHomes.clear();
-  if (currentRoute === 'world') showCamera(cameraY);
+  if (currentRoute === 'world') sizeWorld();
   if (currentRoute === 'directory') renderDirectory();
 }
 
 function updateContent(next, message, refill = false) {
   try {
-    content = saveDraft(next);
-    homes = createHomes(content);
+    content = saveDraft({ ...next, revision: published.revision });
+    rebuildHomes();
     refreshSite();
     renderSettings(refill);
     reportSettings(message);
@@ -471,7 +514,7 @@ function updateContent(next, message, refill = false) {
 
 function chosenContributor() {
   const id = Number(contributorId.value);
-  const home = homes[id - 1];
+  const home = homes.find(item => item.id === id);
   const entry = content.contributors.find(item => item.id === id);
   return { home, entry };
 }
@@ -480,10 +523,11 @@ function fillContributor() {
   const { home, entry } = chosenContributor();
   contributorName.value = entry?.name ?? '';
   contributorNote.value = entry?.note ?? '';
+  if (home) contributorVillage.value = home.village;
   byId('remove-contributor').disabled = !entry;
   let selection = '집 번호를 입력해 주세요.';
   if (home) {
-    selection = `${content.villages[home.village].title} · ${floorForHome(home.position)}층`;
+    selection = `${content.villages[home.village].title} · ${floorForHome(villages[home.village].layout, home.position)}층`;
     if (home.sample) selection += ` · 예시 이름 ${home.person}`;
   }
   byId('contributor-selection').textContent = selection;
@@ -536,7 +580,11 @@ byId('sample-setting').addEventListener('change', event => {
 byId('contributor-settings').addEventListener('submit', event => {
   event.preventDefault();
   const id = Number(contributorId.value);
-  const entry = { id, name: contributorName.value, note: contributorNote.value };
+  const { entry: previous } = chosenContributor();
+  const entry = {
+    id, village: contributorVillage.value, name: contributorName.value,
+    note: contributorNote.value, ornament: previous?.ornament,
+  };
   const contributors = content.contributors.filter(item => item.id !== id);
   if (updateContent({ ...content, contributors: [...contributors, entry] }, `${numberLabel(id)}호 이름을 초안에 저장했습니다.`)) {
     fillContributor();

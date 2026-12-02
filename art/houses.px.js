@@ -192,17 +192,20 @@ function drawHouse(c,design,id,village) {
 }
 
 for (const [village, theme] of ["forest", "prayer"].entries()) {
-  for (let index=0;index<390;index++) {
-    const id = village*390 + index + 1;
+  const atlasCount = theme === "forest" ? 13 : 6;
+  const spriteName = index => theme === "forest" && index >= 390
+    ? "forest-house-" + (index + 1)
+    : "house-" + String(village*390 + index + 1).padStart(3,"0");
+  for (let index=0;index<atlasCount*framesPerAtlas;index++) {
+    const id = theme === "forest" && index >= 390 ? 780 + index : village*390 + index + 1;
     const variation = (index % 10 + Math.floor(index/10)*3) % 10;
     const design = elevations[village*10 + variation];
-    sprite("house-" + String(id).padStart(3,"0"), {w:houseSize,h:houseSize},
+    sprite(spriteName(index), {w:houseSize,h:houseSize},
       c => drawHouse(c,design,id,village));
   }
-  for(let atlas=0;atlas<6;atlas++) {
+  for(let atlas=0;atlas<atlasCount;atlas++) {
     const frames=Array.from({length:framesPerAtlas},(_,offset)=>{
-      const id=village*390+atlas*framesPerAtlas+offset+1;
-      return stamp("house-"+String(id).padStart(3,"0"),(offset%13)*houseSize,Math.floor(offset/13)*houseSize);
+      return stamp(spriteName(atlas*framesPerAtlas+offset),(offset%13)*houseSize,Math.floor(offset/13)*houseSize);
     });
     scene(theme + "-homes-" + (atlas+1), {w:13*houseSize,h:5*houseSize}, ...frames);
   }

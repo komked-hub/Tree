@@ -1,23 +1,19 @@
 # TREE of HOPE
 
-Run `python3 -m http.server 4173` from this folder and open `http://127.0.0.1:4173`.
+Run `python3 -m http.server 4173 --bind 127.0.0.1` from this folder and open `http://127.0.0.1:4173`.
 
-Each village has a continuous tree with 390 house locations. Each full floor has four branches with two homes apiece. The final floor has six homes. The Enchanted Forest is for individual supporters and the Prayer Village is for organizations.
+Each village has a continuous tree sized to its roster. Each full floor has four branches with two homes apiece. The Enchanted Forest is for individual supporters and the Prayer Village is for organizations.
 
-Scroll, use the height controls, or find a house by its name or number. A house opens an illustrated room. The lawn is at the foot of the tree, and the upper-left menu opens the village, supporter directory, and site settings.
+Scroll, use the height controls, or find a house by its name or number. A house opens an illustrated room. Select its ornament for a closer look. The lawn is at the foot of the tree, and the upper-left menu opens the village, supporter directory, and site settings.
 
 ## Supporter directory and content
 
-The directory fits named plaques into screen-sized pages, with search, village filters, and sorting. `site-content.json` is the published content. Its `contributors` list accepts records with `id` (1–780), `name`, and optional `note`. The two villages use numbers 001–390 and 391–780. Setting `sampleNames` to false leaves the named directory to entries in this list.
+The directory fits named plaques into screen-sized pages, with search, village filters, and sorting. `site-content.json` supplies the published content. Each contributor includes a unique `id`, `village` (`forest` or `prayer`), and `name`. Optional fields are `note` and `ornament` (`sprout`, `sapling`, `zelkova`, or `woodland`). Use a new `revision` when publishing a new roster so drafts for an older roster do not mask the update.
 
-The settings page saves drafts to the current browser. It previews site wording and added, edited, or removed names. The JSON export can replace `site-content.json` in a site deployment. The initial public version uses clearly marked example names.
+The settings page saves drafts to the current browser. It previews site wording and added, edited, or removed names. The repository holds the content template. Provide the approved roster as `site-content.local.json` for loopback preview. To publish the roster, copy that file to `site-content.json` in the deployment bundle. The published roster sets `sampleNames` to `false`.
 
 ## Art
 
-`art/` holds the editable PXL sources. The name plaques are defined in `art/signs.px.js` and the individually addressable house sprites in `art/houses.px.js`. To export a single 64 × 64 house:
-
-```sh
-node /path/to/pxl-pixel-art/bin/pxl.js build art/village.px.js --only house-128 --no-preview
-```
+`art/` holds the editable PXL sources. The name plaques are defined in `art/signs.px.js`, the individually addressable house sprites in `art/houses.px.js`, and many of the ornament layers in `art/ornaments.px.js`.
 
 The tree trunk, branches, and crown are separate files in `assets/tree/`. The same folder contains the stair and bridge tiles rendered from `art/tree-walkways.px.js`, and the directory wood background. The indoor and lawn art is in `assets/world/`. See [Skills and sources](SKILLS.md).

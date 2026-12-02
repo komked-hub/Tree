@@ -1,0 +1,206 @@
+.room-ornament {
+  position: absolute;
+  z-index: 1;
+  left: var(--ornament-x);
+  top: var(--ornament-y);
+  width: var(--ornament-width);
+  min-width: 38px;
+  min-height: 44px;
+  display: grid;
+  align-items: end;
+  padding: 0;
+  transform: translate(-50%, -100%);
+  border: 0;
+  background: none;
+  filter: drop-shadow(1px 3px 1px #16171ac2);
+  transition: filter 180ms ease;
+}
+
+.room-ornament:hover, .room-ornament:focus-visible {
+  filter: drop-shadow(1px 3px 1px #16171ac2) brightness(1.13);
+}
+
+.room-ornament[data-ornament="sprout"], .room-ornament[data-ornament="sapling"] {
+  --ornament-x: 82%;
+  --ornament-y: 76.5%;
+  --ornament-width: 10%;
+}
+
+.room-ornament[data-ornament="sapling"] { --ornament-width: 14%; }
+
+.room-ornament[data-village="prayer"][data-ornament="sprout"],
+.room-ornament[data-village="prayer"][data-ornament="sapling"] {
+  --ornament-x: 38%;
+  --ornament-y: 55.5%;
+}
+
+.room-ornament[data-ornament="zelkova"] {
+  --ornament-x: 29%;
+  --ornament-y: 96%;
+  --ornament-width: 26%;
+}
+
+.room-ornament[data-village="prayer"][data-ornament="zelkova"] {
+  --ornament-x: 71%;
+  --ornament-y: 96%;
+}
+
+.room-ornament[data-ornament="woodland"] {
+  --ornament-x: 54.5%;
+  --ornament-y: 52%;
+  --ornament-width: 8.8%;
+}
+
+.room-ornament[data-village="prayer"][data-ornament="woodland"] {
+  --ornament-x: 54.8%;
+  --ornament-y: 41.5%;
+}
+
+.ornament-art {
+  position: relative;
+  display: block;
+  width: 100%;
+  pointer-events: none;
+}
+
+.ornament-sprout { aspect-ratio: 64 / 80; }
+.ornament-sapling { aspect-ratio: 94 / 117; }
+.ornament-zelkova { aspect-ratio: 134 / 124; }
+.ornament-woodland { aspect-ratio: 172 / 230; }
+
+.ornament-layer, .sapling-plant {
+  position: absolute;
+  inset: 0;
+  display: block;
+  width: 100%;
+  height: 100%;
+  image-rendering: pixelated;
+}
+
+.sprout-leaf-left {
+  transform-origin: 48% 39%;
+  --sway-forward: 3.2deg;
+  --sway-back: -1.8deg;
+  animation: ornament-sway 5.6s ease-in-out infinite;
+}
+
+.sprout-leaf-right {
+  transform-origin: 55% 44%;
+  --sway-forward: 2.3deg;
+  --sway-back: -2.4deg;
+  animation: ornament-sway 6.4s -1.7s ease-in-out infinite;
+}
+
+.sapling-plant {
+  transform-origin: 50% 79%;
+  --sway-forward: 1.75deg;
+  --sway-back: -1.35deg;
+  animation: ornament-sway 7.1s ease-in-out infinite;
+}
+
+.sapling-crown-left {
+  transform-origin: 25% 38%;
+  --sway-forward: 2.5deg;
+  --sway-back: -1.3deg;
+  animation: ornament-sway 6.7s -.9s ease-in-out infinite;
+}
+
+.sapling-crown-right {
+  transform-origin: 71% 39%;
+  --sway-forward: 1.3deg;
+  --sway-back: -2.4deg;
+  animation: ornament-sway 7.4s -2.3s ease-in-out infinite;
+}
+
+.sapling-crown-top {
+  transform-origin: 50% 27%;
+  --sway-forward: 1.35deg;
+  --sway-back: -1.7deg;
+  animation: ornament-sway 7.9s -1.3s ease-in-out infinite;
+}
+
+.painting-window {
+  /* The painted scene extends slightly under the inner lip of the gold frame. */
+  position: absolute;
+  inset: 15.65% 20.35% 16.95%;
+  overflow: hidden;
+  isolation: isolate;
+  background: #14353b;
+}
+
+.painting-trees {
+  transform-origin: center bottom;
+  animation: woodland-breeze 9.8s ease-in-out infinite;
+}
+
+.painting-rays {
+  transform-origin: 36% 2%;
+  mix-blend-mode: screen;
+  animation: woodland-light 8.8s -1s ease-in-out infinite;
+}
+
+.painting-flowers-left {
+  transform-origin: 23% 97%;
+  --sway-forward: 2.4deg;
+  --sway-back: -1.3deg;
+  animation: ornament-sway 6.6s -.5s ease-in-out infinite;
+}
+
+.painting-flowers-right {
+  transform-origin: 83% 97%;
+  --sway-forward: 1.9deg;
+  --sway-back: -2deg;
+  animation: ornament-sway 7.6s -2.7s ease-in-out infinite;
+}
+
+@keyframes ornament-sway {
+  0%, 100% { transform: rotate(0deg); }
+  29% { transform: rotate(var(--sway-forward)); }
+  69% { transform: rotate(var(--sway-back)); }
+}
+
+@keyframes woodland-breeze {
+  0%, 100% { transform: skewX(0deg) scale(1.025); }
+  34% { transform: skewX(.75deg) scale(1.025); }
+  71% { transform: skewX(-.62deg) scale(1.025); }
+}
+
+@keyframes woodland-light {
+  0%, 100% { opacity: .68; transform: skewX(0deg); }
+  32% { opacity: .95; transform: skewX(2.8deg); }
+  72% { opacity: .53; transform: skewX(-2deg); }
+}
+
+.dialog.ornament-dialog {
+  width: min(420px, calc(100% - 28px));
+  padding: 18px 20px 16px;
+  background: #202b28;
+  text-align: center;
+}
+
+.ornament-dialog::backdrop { background: #081311a8; }
+
+.ornament-dialog h2 {
+  margin: 7px 0 0;
+  font-size: clamp(21px, 4vw, 27px);
+}
+
+.ornament-preview {
+  display: grid;
+  justify-items: center;
+  padding: 12px 0 6px;
+  background: radial-gradient(ellipse at 50% 52%, #77734c56, transparent 72%);
+}
+
+.ornament-preview .ornament-art {
+  filter: drop-shadow(1px 8px 8px #111711b5);
+}
+
+.ornament-preview .ornament-sprout { width: min(47%, 150px, 47svh); }
+.ornament-preview .ornament-sapling { width: min(63%, 214px, 47svh); }
+.ornament-preview .ornament-zelkova { width: min(88%, 306px, 58svh); }
+.ornament-preview .ornament-woodland { width: min(82%, 282px, 45svh); }
+
+@media (prefers-reduced-motion: reduce) {
+  .ornament-layer, .sapling-plant { animation: none; }
+}
