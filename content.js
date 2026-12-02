@@ -89,16 +89,20 @@ export function isLocalPreview() {
   return ['127.0.0.1', 'localhost', '[::1]'].includes(location.hostname);
 }
 
-export async function loadPublished() {
+export async function loadPublished({ signal, strict = false } = {}) {
   const files = isLocalPreview()
     ? ['./site-content.local.json', './site-content.json']
     : ['./site-content.json'];
   try {
     for (const file of files) {
-      const response = await fetch(file);
+      const response = await fetch(file, { signal });
       if (response.ok) return validateContent(await response.json());
+      if (!(file === './site-content.local.json' && response.status === 404)) {
+        throw new Error(`Roster request failed with status ${response.status}`);
+      }
     }
   } catch (error) {
+    if (strict) throw error;
     console.warn('The published content could not be loaded.', error);
   }
   return validateContent(starterContent);
@@ -126,6 +130,14 @@ function normalize(value) {
     .replace(/[\u1100-\u1112\u1161-\u1175\u11a8-\u11c2]/gu, letter => hangulLetters.get(letter));
 }
 
+const initials = [...'ㄱㄲㄴㄷㄸㄹㅁㅂㅃㅅㅆㅇㅈㅉㅊㅋㅌㅍㅎ'];
+const initialsOnly = /^[ㄱㄲㄴㄷㄸㄹㅁㅂㅃㅅㅆㅇㅈㅉㅊㅋㅌㅍㅎ]+$/u;
+const searchKey = value => normalize(value).replace(/[^\p{L}\p{N}]/gu, '');
+
+function initialKey(value) {
+  return searchKey(value.normalize('NFC').replace(/[가-힣]/gu, letter => initials[Math.floor((letter.charCodeAt(0) - 0xac00) / 588)]));
+}
+
 export function createHomes(content) {
   const contributors = new Map(content.contributors.map(entry => [entry.id, entry]));
   return VILLAGES.flatMap((village, index) => {
@@ -143,15 +155,26 @@ export function createHomes(content) {
       const title = sample ? `${name}의 집 ${number}` : name;
       return {
         id, position, village, person: name, title, sample, note, ornament,
-        search: normalize(`${title} ${name}${number} ${content.villages[village].title} ${number}호`).replace(/\s+/gu, ''),
+        nameKey: searchKey(name),
+        initialKey: initialKey(name),
+        search: searchKey(`${title} ${content.villages[village].title} ${number}호`),
       };
     });
   });
 }
 
 export function findHomes(homes, query) {
-  const tokens = normalize(query).split(/\s+/u);
-  return homes.filter(home => tokens.every(token => home.search.includes(token)));
+  const number = query.trim().match(/^(#\s*)?(\d{1,6})\s*(호)?$/u);
+  if (number) {
+    const exact = homes.find(home => home.id === Number(number[2]));
+    if (number[1] || number[3]) return exact ? [exact] : [];
+    const names = homes.filter(home => home !== exact && home.nameKey.includes(number[2]));
+    return exact ? [exact, ...names] : names;
+  }
+  const tokens = query.trim().split(/\s+/u).map(searchKey).filter(Boolean);
+  if (!tokens.length) return query.trim() ? [] : homes;
+  return homes.filter(home => tokens.every(token => home.search.includes(token)
+    || (initialsOnly.test(token) && home.initialKey.includes(token))));
 }
 
 // Use native input composition without moving the caret or repainting mid-syllable.

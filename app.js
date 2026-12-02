@@ -41,23 +41,54 @@ const signArea = byId('sign-area');
 const signGrid = byId('sign-grid');
 const directoryInput = byId('directory-search');
 const directoryPageSelect = byId('directory-page');
+const directoryVillage = byId('directory-village');
+const directorySort = byId('directory-sort');
+const siteHeader = document.querySelector('.site-header');
+const loadView = byId('load-view');
 
 const cameraByVillage = { forest: 0, prayer: 0 };
 const onScreenHomes = new Map();
+const openDialogs = [];
+const dialogSession = String(Date.now());
 let currentVillage = 'forest';
 let cameraY = 0;
 let scrollScale = 1;
 let scrollFrame = null;
 let currentRoute = null;
 let activeHouse = null;
-let lastFocus = null;
+let closingDialog = false;
 let searchLimit = 8;
 let directoryPage = 0;
 let directoryPageSize = 24;
 
-const published = await loadPublished();
+function waitForRoster() {
+  const retry = byId('load-retry');
+  const message = byId('load-message');
+  return new Promise(resolve => {
+    async function attempt() {
+      retry.hidden = true;
+      message.textContent = '후원자 명단을 불러오고 있습니다…';
+      const controller = new AbortController();
+      const timeout = setTimeout(() => controller.abort(), 10000);
+      try {
+        resolve(await loadPublished({ signal: controller.signal, strict: true }));
+        retry.removeEventListener('click', attempt);
+      } catch {
+        message.textContent = '후원자 명단을 불러오지 못했습니다. 연결을 확인하고 다시 불러와 주세요.';
+        retry.hidden = false;
+      } finally {
+        clearTimeout(timeout);
+      }
+    }
+    retry.addEventListener('click', attempt);
+    attempt();
+  });
+}
+
+const published = await waitForRoster();
 const content = loadDraft(published.revision) ?? published;
 const homes = createHomes(content);
+const homesById = new Map(homes.map(home => [home.id, home]));
 const villages = Object.fromEntries(VILLAGES.map(village => {
   const villageHomes = homes.filter(home => home.village === village);
   return [village, { houses: villageHomes, layout: createLayout(villageHomes.length) }];
@@ -74,6 +105,7 @@ function makeHomeButton(home) {
   button.className = 'house';
   button.dataset.home = home.id;
   button.setAttribute('aria-label', `${home.title} ${numberLabel(home.id)}호 방문`);
+  button.setAttribute('aria-haspopup', 'dialog');
   button.title = home.title;
 
   const sprite = document.createElement('span');
@@ -109,7 +141,9 @@ function updateHouses(places) {
       houses.insertBefore(button, later ?? null);
       button.style.setProperty('--x', `${x / WORLD_WIDTH * 100}%`);
     }
-    button.style.setProperty('--y', `${(y - Math.round(cameraY)) / CAMERA_HEIGHT * 100}%`);
+    const vertical = (y - Math.round(cameraY)) / CAMERA_HEIGHT;
+    button.style.setProperty('--y', `${vertical * 100}%`);
+    button.tabIndex = vertical < .02 || vertical > 1.09 ? -1 : 0;
   }
 }
 
@@ -128,7 +162,9 @@ function showCamera(y) {
   if (lawn) {
     range = layout.homeCount ? '나무 아래 정원' : '등록된 집이 없습니다';
   } else if (places.length) {
-    range = `집 ${numberLabel(seats[places[0].position].id)}–${numberLabel(seats[places.at(-1).position].id)}`;
+    const first = numberLabel(seats[places[0].position].id);
+    const last = numberLabel(seats[places.at(-1).position].id);
+    range = first === last ? `${first}호` : `${first}–${last}호`;
   }
 
   byId('floor-name').textContent = lawn ? '잔디 광장' : `${height}층`;
@@ -136,6 +172,8 @@ function showCamera(y) {
   byId('scene-caption').textContent = lawn ? '가을빛이 내려앉은 잔디 광장' : '등불이 켜진 집을 눌러 방문하세요';
   byId('floor-up').disabled = floor === 0;
   byId('floor-down').disabled = lawn;
+  byId('jump-top').disabled = floor === 0;
+  byId('jump-ground').disabled = lawn;
   floorSlider.max = layout.floors;
   floorSlider.disabled = !layout.floors;
   floorSlider.value = height;
@@ -187,21 +225,12 @@ function applyVillageLabels() {
     button.setAttribute('aria-pressed', String(currentVillage === button.dataset.village && currentRoute === 'world'));
   });
   for (const id of VILLAGES) {
-    byId('directory-village').querySelector(`option[value="${id}"]`).textContent = content.villages[id].title;
+    directoryVillage.querySelector(`option[value="${id}"]`).textContent = content.villages[id].title;
   }
 }
 
-function switchVillage(village, target = cameraByVillage[village]) {
-  currentVillage = village;
-  applyVillageLabels();
-  if (currentRoute === 'world') sizeWorld(target);
-}
-
 document.querySelectorAll('.village-tab').forEach(button => {
-  button.addEventListener('click', () => {
-    if (currentRoute !== 'world') navigate('world');
-    switchVillage(button.dataset.village);
-  });
+  button.addEventListener('click', () => navigate('world', button.dataset.village));
 });
 function stepFloor(direction) {
   const layout = villages[currentVillage].layout;
@@ -215,18 +244,38 @@ floorSlider.addEventListener('input', () => {
   const layout = villages[currentVillage].layout;
   goToCamera(cameraForFloor(layout, layout.floors - Number(floorSlider.value)));
 });
+explorer.addEventListener('keydown', event => {
+  if (event.target !== explorer || event.altKey || event.metaKey || event.ctrlKey) return;
+  if (event.key === 'PageUp') stepFloor(-1);
+  else if (event.key === 'PageDown') stepFloor(1);
+  else if (event.key === 'Home') goToCamera(0);
+  else if (event.key === 'End') goToCamera(villages[currentVillage].layout.groundY);
+  else return;
+  event.preventDefault();
+});
 
 function makeSign(home) {
   const sign = document.createElement('button');
   sign.type = 'button';
   sign.className = 'wood-sign';
   sign.dataset.signVillage = home.village;
-  if (Array.from(home.person).length > 10) sign.classList.add('long-sign-name');
+  sign.dataset.signHome = home.id;
+  sign.setAttribute('aria-haspopup', 'dialog');
   sign.setAttribute('aria-label', `${home.person}, ${numberLabel(home.id)}호${home.sample ? ', 예시 이름' : ''}`);
   sign.title = `${home.person} · ${numberLabel(home.id)}호`;
   const name = document.createElement('span');
   name.className = 'sign-name';
-  name.textContent = home.person;
+  const organization = home.village === 'prayer' && home.person.match(/^(.*?)(\([^()]*\))$/u);
+  if (organization) {
+    if (organization[1].length >= 12) sign.classList.add('long-sign-title');
+    name.textContent = organization[1];
+    const representative = document.createElement('span');
+    representative.className = 'sign-representative';
+    representative.textContent = organization[2];
+    name.append(representative);
+  } else {
+    name.textContent = home.person;
+  }
   const number = document.createElement('span');
   number.className = 'sign-number';
   number.textContent = `${numberLabel(home.id)}호${home.sample && content.contributors.length ? ' · 예시' : ''}`;
@@ -236,10 +285,11 @@ function makeSign(home) {
 }
 
 function renderDirectory() {
-  const village = byId('directory-village').value;
+  const village = directoryVillage.value;
   const roster = homes.filter(home => home.person && (village === 'all' || home.village === village));
-  const matching = findHomes(roster, directoryInput.value);
-  if (byId('directory-sort').value === 'name') {
+  const query = directoryInput.value.trim();
+  const matching = findHomes(roster, query);
+  if (directorySort.value === 'name') {
     matching.sort((left, right) => languageOrder.compare(left.person, right.person) || left.id - right.id);
   }
   const pages = Math.max(1, Math.ceil(matching.length / directoryPageSize));
@@ -249,15 +299,19 @@ function renderDirectory() {
   signGrid.replaceChildren(...page.map(makeSign));
 
   const showsSample = matching.some(home => home.sample);
+  byId('directory-clear').hidden = !query;
   byId('directory-status').textContent = matching.length
-    ? `${(start + 1).toLocaleString('ko')}–${(start + page.length).toLocaleString('ko')} / ${matching.length.toLocaleString('ko')}${showsSample ? '개 팻말' : '명'}`
-    : '0명';
+    ? `${(start + 1).toLocaleString('ko')}–${(start + page.length).toLocaleString('ko')} / ${matching.length.toLocaleString('ko')}개 팻말`
+    : '검색 결과 0개';
   const disclosure = byId('sample-disclosure');
   disclosure.hidden = !showsSample;
   disclosure.textContent = content.contributors.length ? '일부 팻말에는 예시 이름이 표시됩니다.' : '현재 팻말은 예시 이름입니다.';
   const empty = byId('empty-directory');
   empty.hidden = page.length > 0;
-  empty.textContent = roster.length ? '일치하는 이름이나 집 번호가 없습니다.' : '등록된 이름이 없습니다.';
+  byId('empty-directory-message').textContent = homes.length
+    ? '이 조건에 맞는 팻말이 없습니다. 검색어와 마을 선택을 확인해 주세요.'
+    : '아직 등록된 팻말이 없습니다.';
+  byId('directory-reset').textContent = homes.length ? '검색 조건 지우기' : '마을 둘러보기';
 
   const options = document.createDocumentFragment();
   for (let number = 0; number < pages; number++) {
@@ -271,6 +325,7 @@ function renderDirectory() {
   directoryPageSelect.disabled = pages < 2;
   byId('directory-prev').disabled = directoryPage === 0;
   byId('directory-next').disabled = directoryPage + 1 >= pages;
+  directoryPageSelect.closest('nav').hidden = pages < 2;
 }
 
 function fitDirectory() {
@@ -279,7 +334,7 @@ function fitDirectory() {
   const columns = Number(style.getPropertyValue('--sign-columns').trim());
   const rowHeight = parseFloat(style.getPropertyValue('--sign-height'));
   const gap = parseFloat(style.getPropertyValue('--sign-gap'));
-  const fit = columns * Math.max(1, Math.floor((signArea.clientHeight + gap) / (rowHeight + gap)));
+  const fit = columns * Math.max(1, Math.min(5, Math.floor((signArea.clientHeight + gap) / (rowHeight + gap))));
   if (fit === directoryPageSize) return;
   directoryPage = Math.floor(directoryPage * directoryPageSize / fit);
   directoryPageSize = fit;
@@ -294,11 +349,30 @@ function filterDirectory() {
 }
 
 onCommittedInput(directoryInput, filterDirectory);
-byId('directory-village').addEventListener('change', filterDirectory);
-byId('directory-sort').addEventListener('change', filterDirectory);
-byId('directory-prev').addEventListener('click', () => { directoryPage--; renderDirectory(); });
-byId('directory-next').addEventListener('click', () => { directoryPage++; renderDirectory(); });
+directoryVillage.addEventListener('change', filterDirectory);
+directorySort.addEventListener('change', filterDirectory);
+for (const [id, direction] of [['directory-prev', -1], ['directory-next', 1]]) {
+  const control = byId(id);
+  control.addEventListener('click', () => {
+    directoryPage += direction;
+    renderDirectory();
+    if (control.disabled) directoryPageSelect.focus();
+  });
+}
 directoryPageSelect.addEventListener('change', () => { directoryPage = Number(directoryPageSelect.value); renderDirectory(); });
+
+function clearDirectoryQuery() {
+  directoryInput.value = '';
+  filterDirectory();
+  directoryInput.focus();
+}
+
+byId('directory-clear').addEventListener('click', clearDirectoryQuery);
+byId('directory-reset').addEventListener('click', () => {
+  if (!homes.length) return navigate('world');
+  directoryVillage.value = 'all';
+  clearDirectoryQuery();
+});
 
 function closeMenu(returnFocus = false) {
   menu.hidden = true;
@@ -313,6 +387,7 @@ menuButton.addEventListener('click', () => {
   }
   menu.hidden = false;
   menuButton.setAttribute('aria-expanded', 'true');
+  menu.querySelector('a').focus();
 });
 document.addEventListener('click', event => {
   if (!menu.hidden && !menu.contains(event.target) && !menuButton.contains(event.target)) closeMenu();
@@ -321,32 +396,46 @@ document.addEventListener('keydown', event => {
   if (event.key === 'Escape' && !menu.hidden) closeMenu(true);
 });
 
-function routeFromLocation() {
-  const view = new URLSearchParams(location.search).get('view');
-  return view === 'directory' ? 'directory' : 'world';
+function viewFromLocation() {
+  const params = new URLSearchParams(location.search);
+  return {
+    route: params.get('view') === 'directory' ? 'directory' : 'world',
+    village: params.get('village') === 'prayer' ? 'prayer' : 'forest',
+  };
+}
+
+function routeUrl(route, village = currentVillage) {
+  return route === 'world' && village === 'prayer' ? '?village=prayer' : routes[route].url;
 }
 
 function showRoute(route, moveFocus) {
   currentRoute = route;
-  for (const [name, view] of Object.entries(routes)) {
-    view.element.hidden = route !== name;
-  }
+  for (const [name, view] of Object.entries(routes)) view.element.hidden = route !== name;
   closeMenu();
   document.querySelectorAll('a[data-route]').forEach(link => {
+    link.setAttribute('href', routeUrl(link.dataset.route));
     if (link.dataset.route === route) link.setAttribute('aria-current', 'page');
     else link.removeAttribute('aria-current');
   });
+  byId('skip-content').setAttribute('href', '#' + routes[route].element.id);
   applyVillageLabels();
   if (route === 'world') sizeWorld();
-  if (route === 'directory') {
+  else {
     fitDirectory();
     renderDirectory();
   }
   if (moveFocus) routes[route].element.focus({ preventScroll: true });
 }
 
-function navigate(route) {
-  if (route !== currentRoute) history.pushState(null, '', routes[route].url);
+function navigate(route, village = currentVillage) {
+  const changed = route !== currentRoute || (route === 'world' && village !== currentVillage);
+  if (!changed && !openDialogs.length) {
+    if (!menu.hidden) closeMenu(true);
+    return;
+  }
+  history.pushState(null, '', routeUrl(route, village));
+  syncDialogs([], null, false);
+  if (route === 'world') currentVillage = village;
   showRoute(route, true);
 }
 
@@ -357,26 +446,34 @@ document.querySelectorAll('a[data-route]').forEach(link => {
     navigate(link.dataset.route);
   });
 });
-window.addEventListener('popstate', () => showRoute(routeFromLocation(), true));
+byId('skip-content').addEventListener('click', event => {
+  event.preventDefault();
+  routes[currentRoute].element.focus({ preventScroll: true });
+});
 
 function renderSearch() {
-  const matches = findHomes(homes, searchInput.value);
+  const query = searchInput.value.trim();
+  const matches = query ? findHomes(homes, query) : [];
   const page = matches.slice(0, searchLimit);
   results.replaceChildren(...page.map(home => {
     const button = document.createElement('button');
     button.type = 'button';
     button.className = 'search-result';
+    button.setAttribute('aria-haspopup', 'dialog');
     const name = document.createElement('span');
     name.textContent = home.title;
     const details = document.createElement('small');
-    details.textContent = `${numberLabel(home.id)}호 · ${content.villages[home.village].title} ↗`;
+    details.textContent = numberLabel(home.id) + '호 · ' + content.villages[home.village].title;
     button.append(name, details);
-    button.addEventListener('click', () => openHome(home));
+    button.addEventListener('click', () => openHome(home, button));
     return button;
   }));
-  byId('result-count').textContent = `${matches.length.toLocaleString('ko')}개의 집`;
+  byId('result-count').textContent = query
+    ? matches.length.toLocaleString('ko') + '개 결과'
+    : '';
+  byId('search-clear').hidden = !query;
+  byId('search-empty').hidden = !query || !!matches.length;
   moreResults.hidden = matches.length <= searchLimit;
-  if (!page.length) results.textContent = '검색 결과가 없어요. 이름이나 집 번호를 다시 확인해 주세요.';
 }
 
 function updateSearch() {
@@ -385,50 +482,146 @@ function updateSearch() {
   renderSearch();
 }
 
-function openSearch() {
-  closeMenu();
+function clearSearch() {
+  searchInput.value = '';
   updateSearch();
-  searchDialog.showModal();
+  searchInput.focus();
 }
 
-function locate(home) {
-  if (currentRoute !== 'world') navigate('world');
-  switchVillage(home.village, cameraForHome(villages[home.village].layout, home.position));
-  return onScreenHomes.get(home.id);
+function openSearch(trigger) {
+  closeMenu();
+  pushDialog({ type: 'search' }, trigger);
 }
 
 function openHome(home, invoker) {
-  if (searchDialog.open) searchDialog.close();
+  pushDialog({ type: 'room', id: home.id }, invoker);
+}
+
+function prepareHome(home) {
   activeHouse = home;
-  if (currentRoute === 'world') {
-    lastFocus = onScreenHomes.get(home.id) ?? locate(home);
-  } else {
-    lastFocus = invoker ?? document.activeElement;
-  }
   const floor = floorForHome(villages[home.village].layout, home.position);
-  byId('home-village').textContent = `${content.villages[home.village].title} · ${floor}층 · ${numberLabel(home.id)}호`;
+  byId('home-village').textContent = content.villages[home.village].title + ' · ' + floor + '층 · ' + numberLabel(home.id) + '호';
   byId('home-title').textContent = home.title;
   const note = byId('home-note');
-  note.textContent = home.note;
-  note.hidden = !home.note;
-  byId('home-return').textContent = currentRoute === 'directory' ? '명단으로 돌아가기 ↗' : '닫기 ↗';
-  if (currentRoute === 'world') byId('home-return').textContent = '마을로 돌아가기 ↗';
-  byId('home-locate').hidden = currentRoute === 'world';
-  byId('room-image').src = `assets/world/${home.village}-interior.webp`;
+  note.hidden = false;
+  note.textContent = home.note || '이 나무에 함께해 주셔서 감사합니다.';
+  const searched = openDialogs.some(entry => entry.layer.type === 'search');
+  byId('home-return').textContent = searched ? '검색으로 돌아가기'
+    : currentRoute === 'directory' ? '명단으로 돌아가기' : '마을로 돌아가기';
+  byId('home-locate').hidden = currentRoute === 'world' && onScreenHomes.has(home.id);
+  byId('room-image').src = 'assets/world/' + home.village + '-interior.webp';
   roomOrnament.hidden = !home.ornament;
   roomOrnament.replaceChildren();
   if (home.ornament) {
     roomOrnament.dataset.village = home.village;
     roomOrnament.dataset.ornament = home.ornament;
-    roomOrnament.setAttribute('aria-label', `${ORNAMENT_LABELS[home.ornament]} 자세히 보기`);
-    roomOrnament.append(createOrnament(home.ornament));
+    roomOrnament.setAttribute('aria-label', ORNAMENT_LABELS[home.ornament] + ' 확대');
+    const hint = document.createElement('span');
+    hint.className = 'ornament-hint';
+    hint.setAttribute('aria-hidden', 'true');
+    hint.textContent = '장식 확대';
+    roomOrnament.append(createOrnament(home.ornament), hint);
   }
-  homeDialog.showModal();
 }
 
-byId('search-open').addEventListener('click', openSearch);
-byId('welcome-search').addEventListener('click', openSearch);
+const dialogs = { search: searchDialog, room: homeDialog, ornament: ornamentDialog };
+
+function layersFromHistory() {
+  if (history.state?.dialogSession !== dialogSession || !Array.isArray(history.state.layers)) return [];
+  return history.state.layers;
+}
+
+function syncDialogs(layers, trigger = null, restoreFocus = true) {
+  let shared = 0;
+  while (shared < openDialogs.length && shared < layers.length
+    && openDialogs[shared].layer.type === layers[shared].type
+    && openDialogs[shared].layer.id === layers[shared].id) shared++;
+
+  let returnFocus;
+  while (openDialogs.length > shared) {
+    const { layer, invoker } = openDialogs.pop();
+    dialogs[layer.type].close();
+    returnFocus = invoker;
+    if (layer.type === 'room') {
+      activeHouse = null;
+      roomOrnament.replaceChildren();
+    } else if (layer.type === 'ornament') {
+      byId('ornament-preview').replaceChildren();
+    }
+  }
+  if (restoreFocus && returnFocus?.isConnected && shared === layers.length) {
+    returnFocus.focus({ preventScroll: true });
+  }
+
+  for (const layer of layers.slice(shared)) {
+    const invoker = trigger ?? document.activeElement;
+    const dialog = dialogs[layer.type];
+    if (layer.type === 'room') prepareHome(homesById.get(layer.id));
+    else if (layer.type === 'search') renderSearch();
+    else {
+      const ornament = activeHouse.ornament;
+      byId('ornament-title').textContent = ORNAMENT_LABELS[ornament];
+      byId('ornament-preview').replaceChildren(createOrnament(ornament));
+    }
+    dialog.showModal();
+    openDialogs.push({ layer, invoker });
+    if (layer.type === 'search') searchInput.focus();
+    if (layer.type === 'room') byId('home-title').focus({ preventScroll: true });
+    trigger = null;
+  }
+}
+
+function pushDialog(layer, trigger) {
+  if (closingDialog || openDialogs.at(-1)?.layer.type === layer.type) return;
+  const layers = [...layersFromHistory(), layer];
+  history.pushState({ dialogSession, layers }, '', location.href);
+  syncDialogs(layers, trigger);
+}
+
+function dismissDialog() {
+  if (closingDialog || !openDialogs.length) return;
+  closingDialog = true;
+  history.back();
+}
+
+window.addEventListener('popstate', () => {
+  closingDialog = false;
+  const { route, village } = viewFromLocation();
+  if (route !== currentRoute || (route === 'world' && village !== currentVillage)) {
+    syncDialogs([], null, false);
+    if (route === 'world') currentVillage = village;
+    showRoute(route, true);
+  }
+  syncDialogs(layersFromHistory());
+});
+
+for (const id of ['search-open', 'welcome-search']) {
+  byId(id).addEventListener('click', event => openSearch(event.currentTarget));
+}
+document.addEventListener('keydown', event => {
+  if (event.key !== '/' || event.altKey || event.ctrlKey || event.metaKey || event.isComposing
+    || openDialogs.length || event.target.closest?.('input, textarea, select, [contenteditable]')) return;
+  event.preventDefault();
+  const focused = document.activeElement;
+  openSearch(focused && focused !== document.body ? focused : byId('search-open'));
+});
 onCommittedInput(searchInput, updateSearch, searchDialog);
+searchInput.addEventListener('keydown', event => {
+  if (event.isComposing || event.keyCode === 229) return;
+  if (event.key === 'Escape') {
+    event.preventDefault();
+    dismissDialog();
+    return;
+  }
+  if (event.key !== 'Enter') return;
+  const result = results.querySelector('button');
+  if (result) {
+    event.preventDefault();
+    result.click();
+  }
+});
+byId('search-clear').addEventListener('click', clearSearch);
+byId('search-reset').addEventListener('click', clearSearch);
 moreResults.addEventListener('click', () => {
   const previousLimit = searchLimit;
   searchLimit += 20;
@@ -436,36 +629,42 @@ moreResults.addEventListener('click', () => {
   results.children[previousLimit]?.focus();
 });
 roomOrnament.addEventListener('click', () => {
-  const ornament = activeHouse?.ornament;
-  if (!ornament) return;
-  byId('ornament-title').textContent = ORNAMENT_LABELS[ornament];
-  byId('ornament-preview').replaceChildren(createOrnament(ornament));
-  ornamentDialog.showModal();
+  if (activeHouse?.ornament) pushDialog({ type: 'ornament' }, roomOrnament);
 });
-ornamentDialog.addEventListener('close', () => byId('ornament-preview').replaceChildren());
-for (const dialog of [searchDialog, homeDialog, ornamentDialog]) {
+for (const dialog of Object.values(dialogs)) {
+  dialog.addEventListener('submit', event => {
+    if (event.target.method !== 'dialog') return;
+    event.preventDefault();
+    dismissDialog();
+  });
+  dialog.addEventListener('cancel', event => {
+    if (event.defaultPrevented) return;
+    event.preventDefault();
+    dismissDialog();
+  });
   dialog.addEventListener('click', event => {
     if (dialog !== event.target) return;
     const bounds = dialog.getBoundingClientRect();
     if (event.clientX < bounds.left || event.clientX > bounds.right
-      || event.clientY < bounds.top || event.clientY > bounds.bottom) dialog.close();
+      || event.clientY < bounds.top || event.clientY > bounds.bottom) dismissDialog();
   });
 }
-homeDialog.addEventListener('close', () => {
-  if (lastFocus?.isConnected) lastFocus.focus({ preventScroll: true });
-  roomOrnament.replaceChildren();
-  activeHouse = null;
-  lastFocus = null;
-});
+
 byId('home-locate').addEventListener('click', () => {
   const home = activeHouse;
   if (!home) return;
-  homeDialog.close();
-  lastFocus = locate(home);
+  navigate('world', home.village);
+  goToCamera(cameraForHome(villages[home.village].layout, home.position));
+  onScreenHomes.get(home.id)?.focus({ preventScroll: true });
 });
 
 const brandTitle = byId('brand-title');
 brandTitle.textContent = content.siteTitle;
 brandTitle.title = content.siteTitle;
 document.title = content.siteTitle + ' | KOMKED';
-showRoute(routeFromLocation(), false);
+const start = viewFromLocation();
+currentVillage = start.village;
+const focusInitialView = loadView.contains(document.activeElement);
+loadView.hidden = true;
+siteHeader.inert = false;
+showRoute(start.route, focusInitialView);
