@@ -1,0 +1,16 @@
+{
+  "version": 1,
+  "siteTitle": "TREE of HOPE",
+  "villages": {
+    "forest": {
+      "title": "신비의 숲",
+      "description": "작은 빛들이 모여\n하나의 숲이 되는 곳."
+    },
+    "prayer": {
+      "title": "기도의 마을",
+      "description": "고요한 마음과 기도가\n따뜻한 불빛에 쉬어가는 곳."
+    }
+  },
+  "sampleNames": true,
+  "contributors": []
+}

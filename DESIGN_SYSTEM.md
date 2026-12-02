@@ -1,5 +1,5 @@
 # Design system
 
-Twilight indigo and forest-green landscape layers sit behind warm amber windows and hanging lanterns. The native world canvas is 384 × 320 pixels, with individual 64 × 64 house sprites positioned by their bottom edges on branch platforms. Palette changes mark the canopy, mid-trunk and lower branches. Roots, a lit path, grass and flowers define the ground level.
+Atmospheric forest and slate greens frame amber windows suspended over a textured oak. Keep the trunk and its walking paths in the same coordinate space as the doors, and use visible lanterns and stairs to show the way down. The autumn lawn softens the roots into olive grass, orange leaves, rock, and water.
 
-Korean system typefaces carry the interface text. Keep searchable names and house numbers in HTML. Keep visible focus, reduced-motion behavior, and readable contrast at mobile size.
+Wooden name plaques have two metal clips, a rounded bevel, and restrained grain. Keep names and room notes as live Korean text. Present readable groups of plaques with search and page navigation. Use keyboard-visible focus and respect reduced-motion settings.

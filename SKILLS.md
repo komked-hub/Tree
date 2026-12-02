@@ -1,6 +1,6 @@
 # Skills and sources
 
-- The installed pxl-pixel-art skill renders the original scene layers and each 64 × 64 house from the editable files in `art/`.
-- Pixel Art Studio and Create Game Assets informed pixel-grid, palette, asset separation, transparency and at-scale review.
-- `assets/forest.jpeg` and `assets/prayer.jpeg` are the supplied concept references. The site uses newly drawn art checked into `assets/pixel/`.
-- The runtime uses browser-native HTML, CSS and JavaScript with Korean system fonts.
+- [Pixel Art Studio](https://github.com/MingfengHong/pixel-art-studio) normalizes generated artwork onto the native pixel grid, with palette reduction, clipping, and asset validation.
+- The installed pxl-pixel-art skill renders the editable plaque variants in `art/signs.px.js` and individual house sprites in `art/houses.px.js`.
+- The built-in ImageGen tool produced the original autumn lawn, forest foliage, and two interiors from the supplied mood references. The bark swatch is taken from the generated lawn asset.
+- The concept photos informed art direction. The attachment for the wooden plaque informed its silhouette, grain, and metal clips. Runtime artwork is in `assets/world/` and the house atlases are in `assets/pixel/`.
