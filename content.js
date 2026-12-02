@@ -85,8 +85,12 @@ export function validateContent(candidate) {
   };
 }
 
+export function isLocalPreview() {
+  return ['127.0.0.1', 'localhost', '[::1]'].includes(location.hostname);
+}
+
 export async function loadPublished() {
-  const files = ['127.0.0.1', 'localhost', '[::1]'].includes(location.hostname)
+  const files = isLocalPreview()
     ? ['./site-content.local.json', './site-content.json']
     : ['./site-content.json'];
   try {
@@ -101,6 +105,7 @@ export async function loadPublished() {
 }
 
 export function loadDraft(revision) {
+  if (!isLocalPreview()) return null;
   try {
     const text = localStorage.getItem(draftKey);
     const draft = text ? validateContent(JSON.parse(text)) : null;

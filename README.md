@@ -4,13 +4,13 @@ Run `python3 -m http.server 4173 --bind 127.0.0.1` from this folder and open `ht
 
 Each village has a continuous tree sized to its roster. Each full floor has four branches with two homes apiece. The Enchanted Forest is for individual supporters and the Prayer Village is for organizations.
 
-Scroll, use the height controls, or find a house by its name or number. A house opens an illustrated room. Select its ornament for a closer look. The lawn is at the foot of the tree, and the upper-left menu opens the village, supporter directory, and site settings.
+Scroll, use the height controls, or find a house by its name or number. A house opens an illustrated room. Select the ornament floating above the rug for a closer look. The lawn is at the foot of the tree, and the upper-left menu opens the village and supporter directory.
 
 ## Supporter directory and content
 
 The directory fits named plaques into screen-sized pages, with search, village filters, and sorting. `site-content.json` supplies the published content. Each contributor includes a unique `id`, `village` (`forest` or `prayer`), and `name`. Optional fields are `note` and `ornament` (`sprout`, `sapling`, `zelkova`, or `woodland`). Use a new `revision` when publishing a new roster so drafts for an older roster do not mask the update.
 
-The settings page saves drafts to the current browser. It previews site wording and added, edited, or removed names. The repository holds the content template. Provide the approved roster as `site-content.local.json` for loopback preview. To publish the roster, copy that file to `site-content.json` in the deployment bundle. The published roster sets `sampleNames` to `false`.
+Open `http://127.0.0.1:4173/settings.local.html` to edit site wording and house records. The loopback editor saves a draft in the current browser and can export it as JSON. Provide the approved roster as `site-content.local.json` for loopback preview. To publish the roster, copy that file to `site-content.json` in the deployment bundle. The published roster sets `sampleNames` to `false`.
 
 ## Art
 

@@ -1,7 +1,8 @@
 pal({
-  k:"#202321", d:"#542d2b", t:"#834235", r:"#b45a43", o:"#d67956", O:"#ec9766", P:"#ffc08c",
+  k:"#202321", d:"#4b3028", t:"#764538", r:"#a45538", o:"#bf7246", O:"#dda06a", P:"#f3bf87",
   b:"#3b2825", T:"#603d34", B:"#8a5941", q:"#cb9375",
   g:"#263b2d", m:"#36583d", G:"#47754d", j:"#66964d", v:"#8ab75a", J:"#b7d97a", V:"#e3e991",
+  u:"#37432c", U:"#52613a", i:"#70824b", I:"#96a75a", e:"#b6b773", z:"#536444",
   s:"#2c4550", S:"#435a65", c:"#57747a", h:"#739490", H:"#a4ad87",
   y:"#fbd36c", Y:"#ffe989", a:"#dc7841", A:"#eea857", W:"#fff9b4",
 });
@@ -13,12 +14,12 @@ const picture = {w:148,h:202};
 function clayPot(c,x,y,w,h,rim,body,light,shine) {
   const mid=x+Math.floor(w/2);
   const ry=Math.max(5,Math.floor(w*.13));
-  c.ellipse(mid,y+h+1,Math.floor(w*.43),2,"d");
   c.poly([x+3,y+3,x+w-4,y+3,x+w-7,y+h-5,x+w-12,y+h,x+11,y+h,x+6,y+h-5],"k");
   c.poly([x+5,y+3,x+w-6,y+4,x+w-9,y+h-6,x+w-13,y+h-2,x+12,y+h-2,x+8,y+h-7],body);
   c.poly([x+6,y+5,x+16,y+7,x+17,y+h-5,x+13,y+h-3,x+9,y+h-8],light);
   c.poly([x+w-16,y+7,x+w-5,y+3,x+w-9,y+h-6,x+w-15,y+h-2,x+w-18,y+h-2],rim);
   c.hline(x+14,y+h-2,w-28,"t");
+  c.hline(x+12,y+h-1,w-24,"d");
   c.ellipse(mid,y,Math.floor(w/2),ry+1,"k");
   c.ellipse(mid,y,Math.floor(w/2)-2,ry,rim);
   c.ellipse(mid,y-1,Math.floor(w/2)-5,ry-2,"b");
@@ -39,30 +40,45 @@ sprite("sprout-pot",sprout,c=> {
 });
 
 sprite("sprout-stem",sprout,c=> {
-  c.line(33,58,32,27,"g",5);
-  c.line(32,43,35,31,"G",4);
-  c.line(32,56,32,29,"v",2);
-  c.line(31,32,23,26,"m",3);
-  c.line(33,37,43,28,"G",3);
-  c.line(33,57,33,48,"j",1);
+  c.line(32,58,30,49,"u",4);
+  c.line(30,49,31,43,"g",4);
+  c.line(31,43,34,35,"g",3);
+  c.line(32,56,30,49,"B",1);
+  c.line(30,50,32,40,"i",1);
+  c.line(32,40,34,34,"I",1);
+  c.line(33,41,29,33,"z",2);
+  c.line(33,40,38,34,"z",2);
+  c.poly([33,35,32,29,35,26,36,30],"G");
+  c.line(34,32,35,28,"I");
 });
 
 sprite("sprout-leaf-left",sprout,c=> {
-  c.poly([32,34,25,34,17,31,11,26,7,18,7,7,15,6,24,10,31,18,32,28],"g");
-  c.poly([30,31,22,31,14,25,10,17,10,9,16,9,22,12,28,18,29,26],"j");
-  c.poly([28,28,21,25,16,20,13,14,13,10,18,11,24,14,27,20],"J");
-  c.line(14,12,29,31,"m",1);
-  c.line(18,20,24,20,"v");
-  c.hline(11,8,7,"V");
+  c.poly([31,36,26,34,21,34,22,31,17,30,18,28,13,26,15,24,10,21,12,19,
+    8,16,9,14,6,10,4,5,11,7,13,7,14,10,18,10,18,13,23,14,22,16,
+    27,18,26,20,30,23,29,25,32,28,33,33],"g");
+  c.poly([29,33,24,31,19,28,15,24,13,20,11,16,8,9,16,12,21,15,25,20,
+    29,24,30,28,31,32],"i");
+  c.poly([10,10,16,14,20,17,25,22,29,29,24,27,20,23,16,19],"I");
+  c.line(8,9,29,32,"u");
+  c.line(15,17,13,21,"U");
+  c.line(19,21,18,26,"U");
+  c.line(21,23,25,22,"e");
+  c.line(24,27,23,30,"U");
+  c.line(26,29,30,29,"I");
 });
 
 sprite("sprout-leaf-right",sprout,c=> {
-  c.poly([34,37,35,29,43,22,51,20,57,23,61,28,63,35,55,37,48,35,42,34],"g");
-  c.poly([37,33,39,28,46,24,52,23,57,26,60,32,55,34,49,31,44,31],"j");
-  c.poly([39,30,44,25,50,24,54,24,57,27,58,29,53,29,48,27,43,29],"J");
-  c.line(37,34,48,26,"m");
-  c.line(48,26,58,30,"G");
-  c.hline(48,24,7,"V");
+  c.poly([34,40,35,34,36,28,39,24,42,24,43,21,47,21,47,18,52,18,53,15,
+    57,15,62,11,61,18,60,21,58,21,58,25,55,25,55,29,52,28,50,33,
+    47,32,45,36,41,35,38,39],"g");
+  c.poly([37,37,39,30,43,25,49,22,57,18,59,17,57,23,53,27,48,31,44,34,40,36],"I");
+  c.poly([37,37,42,31,49,26,57,20,56,24,51,29,46,32,43,35],"U");
+  c.line(38,36,56,20,"u");
+  c.line(42,32,43,27,"i");
+  c.line(45,29,46,25,"e");
+  c.line(46,29,50,29,"I");
+  c.line(50,25,53,25,"e");
+  c.px(57,19,"e");
 });
 
 sprite("sapling-pot",sapling,c=> {
@@ -80,51 +96,70 @@ sprite("sapling-pot",sapling,c=> {
 
 sprite("sapling-trunk",sapling,c=> {
   const branches = [
-    [[46,94],[47,76],[44,66],[46,50],[47,26]],
-    [[46,76],[53,61],[61,50],[70,41]],
-    [[44,72],[36,56],[27,48],[21,36]],
-    [[45,54],[37,42],[34,31]],
-    [[46,57],[55,42],[62,25]]
+    [[47,94,9],[44,77,8],[49,60,7],[47,49,5],[48,35,3],[49,24,2]],
+    [[44,77,6],[54,64,5],[63,57,4],[70,46,3],[75,39,2]],
+    [[47,65,6],[39,60,5],[34,52,4],[27,47,3],[22,40,2]],
+    [[48,51,4],[42,43,3],[37,40,2],[33,32,2]],
+    [[49,60,5],[56,51,4],[58,45,3],[64,36,2]],
+    [[34,52,3],[23,50,2],[14,44,2]],
+    [[64,56,3],[76,53,2],[83,46,2]],
   ];
-  for (const [index,points] of branches.entries()) {
-    for (let i=1;i<points.length;i++) {
-      c.line(...points[i-1],...points[i],"g",index===0?8:5);
-      c.line(...points[i-1],...points[i],index%2?"T":"B",index===0?5:3);
-      c.line(points[i-1][0]-1,points[i-1][1],points[i][0]-1,points[i][1],"q",1);
+  for (const points of branches) {
+    for (let index = 1; index < points.length; index++) {
+      const [x, y, width] = points[index - 1];
+      const [nextX, nextY] = points[index];
+      c.line(x,y,nextX,nextY,"b",width);
+      c.line(x-1,y,nextX-1,nextY,"B",Math.max(1,width-3));
+      c.line(x-1,y,nextX-1,nextY,width>3?"q":"z");
     }
   }
-  c.hline(41,92,14,"B");
-  c.line(45,90,39,94,"T",2);
-  c.line(49,89,55,93,"T",2);
+  c.line(44,79,47,67,"T",2);
+  c.line(45,91,41,94,"T",2);
+  c.line(49,88,54,93,"T",2);
+  c.hline(41,92,5,"B");
+  c.px(49,87,"q");
 });
 
 function crown(c,x,y,clusters,seed) {
-  const random=c.rng(seed);
+  const random = c.rng(seed);
   for (const [dx,dy,rx,ry] of clusters) {
-    const atX=x+dx;
-    const atY=y+dy;
-    c.ellipse(atX+1,atY+1,rx,ry,"g");
-    c.ellipse(atX,atY,Math.max(1,rx-1),Math.max(1,ry-1),"m");
-    for(let i=0;i<rx*2;i++) {
-      const xx=(random()*2-1)*(rx-1);
-      const yy=(random()*2-1)*(ry-1);
-      if ((xx/rx)**2+(yy/ry)**2>.86) continue;
-      const shade=yy<0?"jvj":"GGj";
-      c.hline(Math.round(atX+xx-1),Math.round(atY+yy),2+i%3,shade[i%3]);
-      c.px(Math.round(atX+xx),Math.round(atY+yy-1),yy<0&&i%5===0?"J":"j");
-      if (i%12===0) c.px(Math.round(atX+xx+1),Math.round(atY+yy-2),"V");
+    const atX = x + dx;
+    const atY = y + dy;
+    const points = [
+      [-1,.32],[-.83,.02],[-.61,-.18],[-.57,-.52],[-.37,-.57],[-.29,-.86],
+      [-.12,-.78],[.05,-1],[.21,-.74],[.44,-.84],[.68,-.51],[.77,-.47],[.76,-.2],
+      [1,.05],[.88,.22],[.97,.47],[.7,.49],[.54,.67],[.3,.58],[.05,.88],
+      [-.08,.73],[-.38,.88],[-.5,.59],[-.77,.6],[-.72,.38],
+    ].flatMap(([px,py]) => [Math.round(atX + px * rx),Math.round(atY + py * ry)]);
+    c.poly(points,"u");
+    c.clip(points,() => {
+      c.ellipse(atX-1,atY-2,rx-1,ry-1,"U");
+      c.ellipse(atX-2,atY-3,Math.max(1,rx-4),Math.max(1,ry-3),"i");
+      for (let index = 0; index < rx * 3; index++) {
+        const dx = (random()*2 - 1) * rx;
+        const dy = (random()*2 - 1) * ry;
+        const px = Math.round(atX + dx);
+        const py = Math.round(atY + dy);
+        const colors = dy < -1 ? "iIIe" : "uUii";
+        c.hline(px,py,1+(index%3),colors[index%4]);
+        if (index%7===0) c.px(px-1,py+1,dy<0?"I":"U");
+      }
+    });
+    if (random()>.42) {
+      c.px(atX-2,atY+ry,"U");
+      c.px(atX+3,atY+ry-1,"i");
     }
   }
 }
 
 sprite("sapling-crown-left",sapling,c=> {
-  crown(c,25,36,[[-7,0,12,8],[0,-9,10,8],[10,0,12,9],[-12,7,9,5],[4,9,14,6]],323);
+  crown(c,24,35,[[8,4,10,6],[-11,5,12,7],[-7,-2,12,9],[4,-8,13,9],[12,0,11,7],[-1,7,9,5]],323);
 });
 sprite("sapling-crown-right",sapling,c=> {
-  crown(c,67,34,[[-4,-8,13,6],[8,-3,13,9],[10,6,9,6],[-8,8,8,5],[-10,0,11,7]],727);
+  crown(c,70,32,[[10,8,12,7],[6,0,14,9],[-8,5,12,7],[-4,-5,14,9],[10,2,12,7]],727);
 });
 sprite("sapling-crown-top",sapling,c=> {
-  crown(c,46,22,[[-8,-4,11,9],[1,-9,12,8],[12,-2,10,8],[7,6,10,6],[-5,5,14,6]],911);
+  crown(c,48,23,[[-13,1,13,9],[12,1,13,10],[-6,-5,13,10],[3,-7,12,10],[-4,5,11,6],[7,3,10,6]],911);
 });
 
 function rock(c,x,y,w,h) {

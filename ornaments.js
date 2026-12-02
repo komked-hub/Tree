@@ -10,9 +10,12 @@ function imageLayer(file, className = '') {
 }
 
 export function createOrnament(kind) {
+  const display = document.createElement('span');
+  display.className = 'floating-ornament';
+  display.dataset.kind = kind;
+  display.setAttribute('aria-hidden', 'true');
   const art = document.createElement('span');
   art.className = `ornament-art ornament-${kind}`;
-  art.setAttribute('aria-hidden', 'true');
 
   switch (kind) {
     case 'sprout':
@@ -53,5 +56,6 @@ export function createOrnament(kind) {
       break;
     }
   }
-  return art;
+  display.append(art);
+  return display;
 }

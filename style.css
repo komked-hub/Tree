@@ -96,7 +96,7 @@ button:focus-visible, a:focus-visible, input:focus-visible, select:focus-visible
   background: #202b2a;
   box-shadow: 0 15px 38px #060e0dbc;
 }
-.main-menu a {
+.main-menu a:not(.directory-plaque) {
   display: flex;
   min-height: 43px;
   align-items: center;
@@ -108,8 +108,9 @@ button:focus-visible, a:focus-visible, input:focus-visible, select:focus-visible
   text-decoration: none;
   white-space: nowrap;
 }
-.main-menu a:hover, .main-menu a[aria-current="page"] { background: #344039; color: #ffd79b; }
+.main-menu a:not(.directory-plaque):is(:hover, [aria-current="page"]) { background: #344039; color: #ffd79b; }
 .main-menu a span:last-child { color: var(--gold); }
+.main-menu .directory-plaque { margin: 2px 6px 5px; width: 127px; }
 
 .village-nav { display: flex; align-self: stretch; gap: clamp(17px, 3.3vw, 58px); }
 .village-tab {
@@ -136,8 +137,25 @@ button:focus-visible, a:focus-visible, input:focus-visible, select:focus-visible
   content: "";
 }
 .header-tools { display: flex; justify-self: end; align-items: center; gap: 16px; white-space: nowrap; }
-.directory-link { color: #e5d5bb; font-size: 12px; text-decoration: none; }
-.directory-link:hover, .directory-link[aria-current="page"] { color: var(--gold); }
+.directory-plaque {
+  display: inline-grid;
+  flex: 0 0 auto;
+  width: 110px;
+  min-height: 41px;
+  place-items: center;
+  padding: 10px 12px 5px;
+  background: url("assets/world/forest-sign.png") center / 100% 100% no-repeat;
+  color: #241811;
+  font-size: 13px;
+  font-weight: 800;
+  line-height: 1;
+  text-decoration: none;
+  white-space: nowrap;
+  image-rendering: pixelated;
+  transition: filter 150ms ease, transform 150ms ease;
+}
+.directory-plaque:is(:hover, :focus-visible, [aria-current="page"]) { filter: brightness(1.14); }
+.directory-plaque:hover { transform: translateY(-1px); }
 
 .search-open, .primary-button, .secondary-button {
   display: inline-flex;
@@ -403,23 +421,21 @@ button:disabled { opacity: .49; }
   font-size: 10px;
 }
 .scene-footer-brand { color: #e9bd80; font-family: Georgia, serif; font-weight: 650; letter-spacing: .1em; }
-.scene-footer a { text-decoration: none; white-space: nowrap; }
-.scene-footer a:hover { color: var(--gold); }
+.scene-footer .directory-plaque { width: 86px; min-height: 27px; padding: 6px 8px 3px; font-size: 10px; }
 
-.directory-view, .settings-view { background: radial-gradient(ellipse at 48% 0, #303c32, #1b282a 67%, #162225); }
 .directory-view {
   overflow: auto;
   background: linear-gradient(#15201e32, #10191868), #202a24 url("assets/tree/directory-wood.webp") center / cover no-repeat;
 }
-.directory-shell, .settings-shell { width: min(1220px, 100%); margin-inline: auto; padding-inline: clamp(17px, 4.25vw, 70px); }
+.directory-shell { width: min(1220px, 100%); margin-inline: auto; padding-inline: clamp(17px, 4.25vw, 70px); }
 .directory-shell { display: flex; height: 100%; min-height: 280px; flex-direction: column; padding-block: clamp(15px, 4vh, 32px) 10px; }
-.directory-heading, .settings-heading { display: flex; align-items: end; justify-content: space-between; gap: 18px; }
-.directory-heading h1, .settings-heading h1 {
+.directory-heading { display: flex; align-items: end; justify-content: space-between; gap: 18px; }
+.directory-heading h1 {
   margin: 0 0 5px;
   font: 400 clamp(30px, 4.3vw, 54px)/1.17 var(--serif);
   letter-spacing: -.04em;
 }
-.directory-heading p, .settings-heading p {
+.directory-heading p {
   margin: 0;
   color: #ccccc0;
   font-size: 13px;
@@ -523,65 +539,6 @@ button:disabled { opacity: .49; }
 .directory-pagination button { min-width: 58px; padding-block: 6px; }
 .directory-pagination select { padding-block: 6px; }
 
-.settings-view { overflow: auto; scrollbar-width: thin; scrollbar-color: #766347 #182224; }
-.settings-shell { padding-block: clamp(20px, 4.8vh, 44px); }
-.settings-note {
-  margin: 18px 0 12px;
-  padding: 10px 13px;
-  border-inline-start: 2px solid #b68c58;
-  background: #26342e;
-  color: #eecc93;
-  font-size: 12px;
-}
-.settings-grid { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 16px; }
-.settings-card {
-  min-width: 0;
-  padding: clamp(14px, 2vw, 25px);
-  border: 1px solid #4c5a4e;
-  background: #1e2a2b;
-}
-.settings-card h2 { margin: 0 0 12px; color: #eee4d2; font: 500 25px/1.15 var(--serif); }
-.settings-card form { display: grid; gap: 9px; }
-.settings-card form label { display: grid; gap: 3px; color: #dbd5c6; font-size: 12px; }
-.settings-card form textarea, .settings-card form input, .settings-card form select {
-  width: 100%;
-  min-width: 0;
-  padding: 7px 8px;
-  border: 1px solid #566257;
-  background: #162223;
-  color: #fff2dc;
-  font-size: 16px;
-}
-.settings-card form textarea { resize: vertical; }
-.settings-card form button { justify-self: start; }
-.toggle-setting { display: flex; align-items: center; gap: 4px; margin-bottom: 11px; color: #e0dacd; font-size: 12px; }
-.toggle-setting input { accent-color: var(--gold); }
-.contributor-top { display: grid; grid-template-columns: 95px minmax(0, 1fr); align-items: end; gap: 12px; }
-.contributor-selection { margin: 0 0 9px; color: #c6c9ba; font-size: 11px; overflow-wrap: anywhere; }
-.settings-buttons { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
-.settings-buttons button { padding: 7px 10px; }
-.remove-button { color: #f0c3b0; }
-.roster-list {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 5px;
-  max-height: 100px;
-  margin: 10px 0 0;
-  overflow: auto;
-  color: #bdbfb1;
-  font-size: 11px;
-}
-.roster-list button {
-  padding: 4px 6px;
-  border: 1px solid #5b6755;
-  background: #26372e;
-  color: #e2dbc8;
-  font-size: 11px;
-}
-.settings-files { display: flex; justify-content: space-between; align-items: center; gap: 8px; margin-top: 12px; }
-.settings-files p { min-height: 16px; margin: 0; color: #ebc18c; font-size: 12px; }
-#settings-status[data-error="true"] { color: #ffb6a4; }
-
 .dialog {
   position: fixed;
   width: min(510px, calc(100% - 28px));
@@ -643,7 +600,7 @@ button:disabled { opacity: .49; }
   width: min(765px, max(285px, calc((100svh - 175px) * 1.5)), calc(100% - 28px));
   padding: 0;
 }
-.home-art { position: relative; aspect-ratio: 3 / 2; background: #2c2421; }
+.home-art { position: relative; container-type: inline-size; aspect-ratio: 3 / 2; background: #2c2421; }
 .home-art > img { display: block; width: 100%; height: 100%; object-fit: contain; image-rendering: pixelated; }
 .home-content { display: flex; justify-content: space-between; align-items: end; gap: 14px; padding: 16px 20px 19px; }
 .home-info { min-width: 0; }
@@ -707,8 +664,8 @@ button:disabled { opacity: .49; }
   .main-menu { top: calc(100% + 10px); }
 
   .directory-shell { padding-top: 15px; }
-  .directory-heading, .settings-heading { gap: 10px; }
-  .directory-heading p, .settings-heading p { font-size: 11px; }
+  .directory-heading { gap: 10px; }
+  .directory-heading p { font-size: 11px; }
   .back-link { padding: 6px; font-size: 10px; }
   .directory-controls { gap: 4px; margin-top: 11px; }
   .field-search { gap: 7px; padding: 0 7px; }
@@ -721,7 +678,6 @@ button:disabled { opacity: .49; }
   .wood-sign { padding-top: 13px; padding-bottom: 7px; }
   .wood-sign .sign-name { font-size: clamp(12px, 2.9vw, 16px); }
   .wood-sign .sign-number { font-size: 8px; }
-  .settings-grid { grid-template-columns: 1fr; gap: 10px; }
   .dialog { padding: 20px; }
   .home-dialog { padding: 0; }
   .home-content { display: block; padding: 13px 14px 16px; }
