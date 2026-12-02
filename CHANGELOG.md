@@ -1,4 +1,5 @@
 # Changelog
 
-- Made house search visible on the main screen, added result counts and pagination, and clarified that real supporter data is not yet present.
-- Initial two-village visual prototype with 780 fictional house records, search, visit dialog, pan and zoom.
+- Rebuilt the two villages in original pixel art with 780 clickable houses, indoor views, vertical floor navigation, and a grassy ground level in each village.
+- Updated search to handle Korean input composition and normalized Hangul.
+- Initial two-village concept prototype with fictional house records and search.
