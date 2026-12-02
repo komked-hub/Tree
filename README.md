@@ -2,7 +2,9 @@
 
 Run `python3 -m http.server 4173` from this folder and open `http://127.0.0.1:4173`.
 
-Each village has a continuous tree with 390 house locations. Scroll, use the height controls, or find a house by its name or number. A house opens an illustrated room. The lawn is at the foot of the tree, and the upper-left menu opens the village, supporter directory, and site settings.
+Each village has a continuous tree with 390 house locations. Each full floor has four branches with two homes apiece. The final floor has six homes. The Enchanted Forest is for individual supporters and the Prayer Village is for organizations.
+
+Scroll, use the height controls, or find a house by its name or number. A house opens an illustrated room. The lawn is at the foot of the tree, and the upper-left menu opens the village, supporter directory, and site settings.
 
 ## Supporter directory and content
 
@@ -18,4 +20,4 @@ The settings page saves drafts to the current browser. It previews site wording 
 node /path/to/pxl-pixel-art/bin/pxl.js build art/village.px.js --only house-128 --no-preview
 ```
 
-The world assets in `assets/world/` include reference-guided original art and native-size pixel exports. See [Skills and sources](SKILLS.md).
+The tree trunk, branches, and crown are separate files in `assets/tree/`. The same folder contains the stair and bridge tiles rendered from `art/tree-walkways.px.js`, and the directory wood background. The indoor and lawn art is in `assets/world/`. See [Skills and sources](SKILLS.md).

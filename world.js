@@ -1,17 +1,20 @@
 import { HOMES_PER_VILLAGE } from './content.js';
 
 export const WORLD_WIDTH = 480;
-export const CAMERA_HEIGHT = 318;
-export const FLOOR_COUNT = 39;
-const ROW_GAP = 98;
-const FIRST_ROW = 117;
-const ROW_COUNT = HOMES_PER_VILLAGE / 2;
-const ROWS_PER_FLOOR = ROW_COUNT / FLOOR_COUNT;
+export const CAMERA_HEIGHT = 360;
+const HOMES_ON_BRANCH = 2;
+const BRANCHES_PER_FLOOR = 4;
+const HOMES_PER_FLOOR = HOMES_ON_BRANCH * BRANCHES_PER_FLOOR;
+export const FLOOR_COUNT = Math.ceil(HOMES_PER_VILLAGE / HOMES_PER_FLOOR);
+const FLOOR_SPAN = 399;
+const BRANCH_HEIGHTS = [91, 161, 235, 307];
+const TERRACE_COUNT = Math.ceil(HOMES_PER_VILLAGE / HOMES_ON_BRANCH);
+const TRUNK_TOP = 91;
+const CROWN_JOIN_Y = 141;
 const CHUNK_HEIGHT = 242;
 const HOUSE_ABOVE = 78;
-const HOUSE_BELOW = 12;
-const LANDING_OFFSET = 29;
-export const GROUND_Y = FIRST_ROW + (ROW_COUNT - 1) * ROW_GAP + 78;
+const HOUSE_BELOW = 14;
+export const GROUND_Y = FLOOR_COUNT * FLOOR_SPAN;
 const TAU = Math.PI * 2;
 
 const palettes = {
@@ -52,73 +55,70 @@ function seedFor(village, value) {
 }
 
 function trunkAt(village, y) {
-  const phase = village === 'prayer' ? 1.25 : .35;
+  const phase = village === 'prayer' ? 1.57 : .5;
   const distanceToLawn = GROUND_Y - y;
-  const join = clamp(distanceToLawn / 300, 0, 1);
-  const x = 240 + join * (Math.sin(y / 198 + phase) * 29
-    + Math.sin(y / 415 + phase * .85) * 15 + Math.sin(y / 57) * 5);
-  const crown = Math.min(1, Math.max(0, y + 90) / 226);
-  const root = Math.max(0, 1 - Math.max(0, distanceToLawn) / 650);
-  const width = (28 + 14 * (y / GROUND_Y) + 18 * root) * (.56 + crown * .44)
-    + Math.sin(y / 44 + phase) * 6 + Math.sin(y / 15) * 2;
+  const spread = clamp((y - CROWN_JOIN_Y) / 240, 0, 1);
+  const atLawn = clamp(distanceToLawn / 350, 0, 1);
+  const sway = Math.sin(y / 142 + phase) * 28 + Math.sin(y / 323 + phase * .84) * 14
+    + Math.sin(y / 61) * 7;
+  const x = 240 + atLawn * lerp(village === 'prayer' ? -5 : 4, sway, spread);
+  const base = clamp(1 - distanceToLawn / 540, 0, 1);
+  const crown = clamp((y - TRUNK_TOP) / 105, 0, 1);
+  const width = lerp(16, 36, crown) + 8 * clamp(y / GROUND_Y, 0, 1) + 16 * base
+    + Math.sin(y / 45 + phase) * 4 + Math.sin(y / 18 + phase) * 2;
   return { x, width };
 }
 
-function rowGeometry(village, index) {
-  const random = randomFrom(seedFor(village, index));
-  const y = FIRST_ROW + index * ROW_GAP;
-  const axis = trunkAt(village, y + 19).x;
-  const phase = index * .86 + (village === 'prayer' ? 2 : .8);
-  const level = Math.sin(phase) * 23;
-  const left = clamp(axis - 70 - random() * 78, 59, 178);
-  const right = clamp(axis + 68 + random() * 82, 299, 423);
+function terraceAt(village, index) {
+  const floor = Math.floor(index / BRANCHES_PER_FLOOR);
+  const tier = index % BRANCHES_PER_FLOOR;
+  const random = randomFrom(seedFor(village, index * 29 + 7));
+  const swap = (floor + (village === 'prayer' ? 1 : 0)) % 3 === 2;
+  const side = (tier % 2 ? 1 : -1) * (swap ? -1 : 1);
+  const y = Math.round(floor * FLOOR_SPAN + BRANCH_HEIGHTS[tier] + (random() - .5) * 8);
+  const reach = 24 * (random() - .5) + (tier === 2 ? -side * 12 : 0);
+  const middle = Math.round(240 + side * 119 + reach);
+  const spread = 33 + Math.floor(random() * 4);
+  const stagger = Math.floor(random() * 5) - 2;
+  const homes = [
+    { x: middle - spread, y: y - stagger, position: index * HOMES_ON_BRANCH },
+    { x: middle + spread, y: y + stagger, position: index * HOMES_ON_BRANCH + 1 },
+  ];
   return {
-    y,
-    points: [
-      { x: Math.round(left), y: y + Math.round(level + (random() - .5) * 12), side: -1 },
-      { x: Math.round(right), y: y + Math.round(-level + (random() - .5) * 12), side: 1 },
-    ],
+    y, side, middle, homes,
+    landing: [trunkAt(village, y + 11).x + side * 18, y + 11],
   };
 }
 
-export function homePoint(village, position) {
-  const row = Math.floor(position / 2);
-  return rowGeometry(village, row).points[position % 2];
-}
-
-export function cameraForHome(village, position) {
-  return clamp(homePoint(village, position).y - CAMERA_HEIGHT * .65, 0, GROUND_Y);
+export function cameraForHome(position) {
+  return cameraForFloor(Math.floor(position / HOMES_PER_FLOOR));
 }
 
 export function cameraForFloor(floorIndex) {
-  if (floorIndex >= FLOOR_COUNT) return GROUND_Y;
-  if (floorIndex <= 0) return 0;
-  return FIRST_ROW + floorIndex * ROWS_PER_FLOOR * ROW_GAP - 114;
+  return clamp(floorIndex, 0, FLOOR_COUNT) * FLOOR_SPAN;
 }
 
 export function floorAt(cameraY) {
-  if (cameraY >= GROUND_Y - 58) return FLOOR_COUNT;
-  const focus = cameraY + CAMERA_HEIGHT * .52;
-  return clamp(Math.floor((focus - FIRST_ROW) / (ROW_GAP * ROWS_PER_FLOOR)), 0, FLOOR_COUNT - 1);
+  if (cameraY >= GROUND_Y - 47) return FLOOR_COUNT;
+  return clamp(Math.round(cameraY / FLOOR_SPAN), 0, FLOOR_COUNT - 1);
 }
 
 export function floorForHome(position) {
-  return FLOOR_COUNT - Math.floor(position / 2 / ROWS_PER_FLOOR);
+  return FLOOR_COUNT - Math.floor(position / HOMES_PER_FLOOR);
 }
 
-function rowsBetween(from, to) {
-  const first = Math.max(0, Math.floor((from - FIRST_ROW) / ROW_GAP));
-  const last = Math.min(ROW_COUNT - 1, Math.ceil((to - FIRST_ROW) / ROW_GAP));
+function terracesBetween(from, to) {
+  const first = Math.max(0, Math.floor(from / FLOOR_SPAN) * BRANCHES_PER_FLOOR);
+  const last = Math.min(TERRACE_COUNT - 1, (Math.floor(to / FLOOR_SPAN) + 1) * BRANCHES_PER_FLOOR - 1);
   return Array.from({ length: Math.max(0, last - first + 1) }, (_, index) => first + index);
 }
 
 export function visiblePlaces(village, cameraY) {
   const result = [];
-  for (const row of rowsBetween(cameraY - HOUSE_BELOW - LANDING_OFFSET,
-    cameraY + CAMERA_HEIGHT + HOUSE_ABOVE + LANDING_OFFSET)) {
-    rowGeometry(village, row).points.forEach((point, side) => {
+  for (const index of terracesBetween(cameraY - HOUSE_BELOW, cameraY + CAMERA_HEIGHT + HOUSE_ABOVE)) {
+    terraceAt(village, index).homes.forEach(point => {
       if (point.y + HOUSE_BELOW > cameraY && point.y - HOUSE_ABOVE < cameraY + CAMERA_HEIGHT) {
-        result.push({ ...point, position: row * 2 + side });
+        result.push(point);
       }
     });
   }
@@ -196,60 +196,103 @@ function limb(ctx, curve, size, palette) {
   });
 }
 
-function paintTrunk(ctx, village, palette, from, to, bark) {
-  const ys = [];
-  for (let y = Math.floor((from - 44) / 6) * 6; y < to + 48; y += 6) ys.push(y);
-  const edges = ys.map(y => {
-    const { x, width } = trunkAt(village, y);
-    return { y, x, width };
+function maskSpans(image, horizontal) {
+  const canvas = makeCanvas(image.width, image.height);
+  const ctx = canvas.getContext('2d', { willReadFrequently: true });
+  ctx.drawImage(image, 0, 0);
+  const { data } = ctx.getImageData(0, 0, image.width, image.height);
+  const count = horizontal ? image.height : image.width;
+  const length = horizontal ? image.width : image.height;
+  return Array.from({ length: count }, (_, index) => {
+    let left = length;
+    let right = -1;
+    for (let offset = 0; offset < length; offset++) {
+      const pixel = horizontal ? index * image.width + offset : offset * image.width + index;
+      if (data[pixel * 4 + 3] < 85) continue;
+      left = Math.min(left, offset);
+      right = offset;
+    }
+    return right >= left ? [left, right + 1] : null;
   });
-  const shape = (left, right) => edges.map(({ y, x, width }) => [x + width * left, y])
-    .concat(edges.slice().reverse().map(({ y, x, width }) => [x + width * right, y]));
-  const volume = ctx.createLinearGradient(130, 0, 348, 0);
-  volume.addColorStop(0, palette.bark[0]);
-  volume.addColorStop(.29, palette.bark[2]);
-  volume.addColorStop(.44, palette.bark[3]);
-  volume.addColorStop(.64, palette.bark[2]);
-  volume.addColorStop(.88, palette.bark[0]);
-  polygon(ctx, shape(-1.01, 1.02), volume);
-  polygon(ctx, shape(-.75, -.28), palette.bark[3]);
-  polygon(ctx, shape(.47, .94), palette.bark[1]);
-  if (bark) {
-    ctx.save();
-    trace(ctx, shape(-1.01, 1.02));
-    ctx.clip();
-    ctx.globalAlpha = .43;
-    ctx.globalCompositeOperation = 'soft-light';
-    spot(ctx, 112, from - 2, 260, to - from + 4, ctx.createPattern(bark, 'repeat'));
-    ctx.restore();
+}
+
+function paintTrunk(ctx, village, palette, from, to, texture) {
+  const start = Math.max(TRUNK_TOP, from);
+  if (to <= start) return;
+  const samples = [];
+  for (let y = Math.max(TRUNK_TOP, start - 8); y <= to + 8; y += 4) {
+    samples.push({ y, ...trunkAt(village, y) });
+  }
+  const side = sideSign => samples.map(({ x, y, width }) => [x + width * sideSign, y]);
+  const volume = ctx.createLinearGradient(142, 0, 338, 0);
+  volume.addColorStop(0, palette.bark[1]);
+  volume.addColorStop(.43, palette.bark[3]);
+  volume.addColorStop(1, palette.bark[0]);
+  polygon(ctx, side(-1).concat(side(1).reverse()), volume);
+
+  if (texture) {
+    const { image, rows } = texture;
+    const limit = image.height - 1;
+    for (let y = start; y < to; y++) {
+      const offset = (y - TRUNK_TOP) % (limit * 2);
+      const sourceY = offset <= limit ? offset : limit * 2 - offset;
+      const span = rows[sourceY];
+      if (!span) continue;
+      const [left, right] = span;
+      const { x, width } = trunkAt(village, y);
+      ctx.drawImage(image, Math.max(0, left - 1), sourceY, Math.min(image.width, right + 1) - Math.max(0, left - 1), 1,
+        Math.round(x - width - 1), y, Math.round(width * 2 + 2), 1);
+    }
+    return;
   }
 
-  for (let y = Math.floor((from - 70) / 10) * 10; y < to + 16; y += 10) {
+  for (let y = Math.max(TRUNK_TOP, Math.floor((from - 40) / 13) * 13); y < to; y += 13) {
     const random = randomFrom(seedFor(village, y));
-    const count = 4 + Math.floor(random() * 4);
-    for (let grain = 0; grain < count; grain++) {
-      const band = -.94 + random() * 1.85;
-      const length = 9 + random() * 48;
-      const sway = 1 + random() * 4;
-      const tracks = Array.from({ length: 5 }, (_, i) => {
-        const at = y + (length * i / 4);
+    for (let grain = 0; grain < 5; grain++) {
+      const band = (random() - .5) * 1.7;
+      const length = 9 + random() * 34;
+      const path = Array.from({ length: 5 }, (_, index) => {
+        const at = y + length * index / 4;
         const { x, width } = trunkAt(village, at);
-        return [x + width * band + Math.sin(at / 14 + grain) * sway, at];
+        return [x + width * band + Math.sin(at / 15 + grain) * 2, at];
       });
-      const tone = band < 0 ? [2, 3, 4, 5] : [0, 1, 2, 3];
-      stroke(ctx, tracks, palette.bark[tone[Math.floor(random() * tone.length)]], 1 + Math.floor(random() * 3));
-    }
-    if (Math.floor(y / 10) % 7 === 0) {
-      const center = trunkAt(village, y);
-      const knotX = center.x + (.37 - random() * .81) * center.width;
-      ctx.beginPath();
-      ctx.ellipse(knotX, y, 4.5, 9, -.28, 0, TAU);
-      ctx.strokeStyle = palette.bark[4];
-      ctx.lineWidth = 1;
-      ctx.stroke();
-      stroke(ctx, [[knotX - 1, y - 5], [knotX + 1, y - 1], [knotX, y + 4]], palette.bark[0], 2);
+      stroke(ctx, path, palette.bark[2 + grain % 3], 1 + grain % 2);
     }
   }
+}
+
+function paintBough(ctx, curve, side, thickness, palette, texture) {
+  if (!texture) {
+    limb(ctx, curve, thickness * .32, palette);
+    return;
+  }
+  const { image, columns, firstY, lastY } = texture;
+  const start = curve[0];
+  const end = curve.at(-1);
+  const extent = Math.abs(end[0] - start[0]);
+  const scale = thickness / image.height;
+  ctx.save();
+  ctx.translate(start[0], 0);
+  ctx.scale(side, 1);
+  let segment = 1;
+  for (let x = 0; x < Math.ceil(extent); x++) {
+    const relative = x / extent;
+    const sourceX = Math.min(image.width - 1, Math.round(relative * (image.width - 1)));
+    const span = columns[sourceX];
+    if (!span) continue;
+    while (segment < curve.length - 1 && Math.abs(curve[segment][0] - start[0]) < x) {
+      segment++;
+    }
+    const low = Math.abs(curve[segment - 1][0] - start[0]);
+    const high = Math.abs(curve[segment][0] - start[0]);
+    const at = clamp((x - low) / Math.max(.01, high - low), 0, 1);
+    const rowCenter = (span[0] + span[1]) / 2;
+    const bend = (rowCenter - lerp(firstY, lastY, relative)) * scale * .35;
+    const y = lerp(curve[segment - 1][1], curve[segment][1], at) + bend;
+    ctx.drawImage(image, sourceX, 0, 1, image.height,
+      x, Math.round(y - rowCenter * scale), 1, Math.round(thickness));
+  }
+  ctx.restore();
 }
 
 function lantern(ctx, x, y, length, tone = '#ffb35c') {
@@ -297,18 +340,18 @@ function leafCluster(ctx, x, y, w, h, palette, random, sheet, variation) {
 
 function deck(ctx, x, y, side, palette, random) {
   const boards = palette.bridge;
-  polygon(ctx, [[x - 35, y - 1], [x - 29, y - 7], [x + 28, y - 7], [x + 38, y],
-    [x + 33, y + 7], [x + 22, y + 10], [x - 26, y + 9], [x - 33, y + 5]], boards[0]);
-  polygon(ctx, [[x - 32, y], [x - 26, y - 5], [x + 27, y - 5], [x + 35, y],
-    [x + 29, y + 5], [x - 24, y + 5]], boards[2]);
-  for (let i = -27; i < 34; i += 6) {
+  polygon(ctx, [[x - 31, y], [x - 25, y - 7], [x + 24, y - 7], [x + 31, y + 2],
+    [x + 24, y + 11], [x + 6, y + 16], [x - 12, y + 14], [x - 26, y + 8]], boards[0]);
+  polygon(ctx, [[x - 29, y], [x - 24, y - 5], [x + 23, y - 5], [x + 29, y + 1],
+    [x + 23, y + 5], [x - 23, y + 5]], boards[2]);
+  for (let i = -24; i < 25; i += 6) {
     stroke(ctx, [[x + i + 2, y - 4], [x + i, y + 4]], boards[1]);
     spot(ctx, x + i + 2, y + (i % 2) - 1, 3, 1, boards[3]);
   }
   for (let i = 0; i < 26; i++) {
-    const dx = (random() - .5) * 65;
+    const dx = (random() - .5) * 55;
     const dy = random() * 5;
-    if (Math.abs(dx) < 22 && random() > .32) continue;
+    if (Math.abs(dx) < 17 && random() > .44) continue;
     const green = palette.leaf[2 + i % 3];
     spot(ctx, x + dx, y + dy + 4, 3 + i % 4, 2, green);
     if (i % 4 === 0) {
@@ -316,119 +359,150 @@ function deck(ctx, x, y, side, palette, random) {
       stroke(ctx, [[x + dx, y + dy + 5], [x + dx + side * 2, y + dy + 10 + i % 5]], green);
     }
   }
-  for (const post of [-29, 29]) {
+  for (const post of [-25, 25]) {
     spot(ctx, x + post, y - 11, 2, 12, boards[1]);
     spot(ctx, x + post, y - 11, 2, 1, boards[4]);
   }
 }
 
-function plankPath(ctx, points, palette, rail = true) {
+function stairTreads(ctx, curve, palette, tread) {
   const boards = palette.bridge;
-  const minW = 13;
-  for (let i = 1; i < points.length; i++) {
-    const [x, y] = points[i];
-    const w = minW + (i % 3 === 0 ? 2 : 0);
-    const x0 = x - w / 2;
-    spot(ctx, x0 - 2, y + 1, w + 4, 5, boards[0]);
-    spot(ctx, x0, y, w, 3, (i % 3 === 0 ? boards[1] : boards[2]));
-    spot(ctx, x0 + 1, y, w - 2, 1, (i % 2 ? boards[3] : boards[2]));
-    spot(ctx, x + 1, y + 2, 2, 1, boards[1]);
-  }
-  if (!rail) return;
-  for (const sign of [-1, 1]) {
-    const rope = points.map(([x, y]) => [x + sign * 7, y - 7]);
-    stroke(ctx, rope, boards[0], 2);
-    stroke(ctx, rope, boards[2]);
-    for (let i = 1; i < points.length; i += 4) {
-      const [x, y] = points[i];
-      spot(ctx, x + sign * 7 - 1, y - 9, 2, 11, boards[1]);
-      spot(ctx, x + sign * 7 - 1, y - 9, 2, 1, boards[3]);
+  const rail = curve.map(([x, y]) => [x + 12, y - 13]);
+  stroke(ctx, curve.map(([x, y]) => [x + 3, y + 4]), boards[0], 20);
+  for (const [index, [x, y]] of curve.entries()) {
+    if (tread) {
+      ctx.drawImage(tread, Math.round(x) - 13, Math.round(y) - 4);
+    } else {
+      spot(ctx, x - 12, y, 24, 7, boards[1]);
+      spot(ctx, x - 11, y - 1, 22, 2, boards[3]);
+    }
+    if (index % 3 === 0) {
+      const pole = [[x + 12, y + 6], [x + 12, y - 14]];
+      stroke(ctx, pole, boards[0], 3);
+      stroke(ctx, pole, boards[2]);
+      spot(ctx, x + 11, y - 14, 3, 2, boards[3]);
     }
   }
+  stroke(ctx, rail, boards[0], 3);
+  stroke(ctx, rail, boards[3]);
 }
 
-function interiorStair(village, row, y) {
-  const shift = row % 2 ? -18 : 17;
-  return [trunkAt(village, y).x + shift, y];
+function drawStair(ctx, village, index, terrace, next, palette, tread) {
+  const start = terrace.landing;
+  const end = next?.landing ?? [trunkAt(village, GROUND_Y).x - 3, GROUND_Y + 25];
+  const distance = end[1] - start[1];
+  const bend = distance > 106 ? 28 : 17;
+  const restY = Math.round(start[1] + distance * .59);
+  const restX = trunkAt(village, restY).x + terrace.side * bend;
+  const turn = [restX, restY];
+  const first = cubic(start, [start[0] - terrace.side * 13, start[1] + 12],
+    [restX + terrace.side * 12, restY - 12], turn, Math.max(3, Math.round(distance * .59 / 5)));
+  const second = cubic(turn, [restX - terrace.side * 14, restY + 11],
+    [end[0] + terrace.side * 10, end[1] - 14], end, Math.max(3, Math.round(distance * .41 / 5)));
+  const boards = palette.bridge;
+  stairTreads(ctx, first.concat(second.slice(1)), palette, tread);
+  polygon(ctx, [[restX - 19, restY + 4], [restX - 15, restY - 3], [restX + 17, restY - 3],
+    [restX + 20, restY + 4], [restX + 15, restY + 8], [restX - 17, restY + 8]], boards[1]);
+  spot(ctx, restX - 15, restY - 2, 32, 1, boards[3]);
+  spot(ctx, restX - 17, restY + 4, 32, 2, boards[2]);
+  if (index % 2 === 0 || distance > 106) lantern(ctx, restX + 17, restY - 4, 10);
 }
 
-function drawStair(ctx, village, row, geometry, palette) {
-  const start = interiorStair(village, row, geometry.y + 17);
-  const end = interiorStair(village, row + 1, geometry.y + ROW_GAP + 17);
-  const sweep = row % 2 ? -9 : 13;
-  const curve = cubic(start, [start[0] + sweep, start[1] + 24], [end[0] - sweep, end[1] - 20], end, 17);
-  plankPath(ctx, curve, palette);
-  spot(ctx, start[0] - 14, start[1] - 2, 28, 5, palette.bridge[1]);
-  spot(ctx, start[0] - 12, start[1] - 3, 24, 1, palette.bridge[3]);
-  if (row % 2 === 0) lantern(ctx, start[0] + 13, start[1] + 7, 8);
-}
-
-function hangingWalk(ctx, from, to, sag, palette) {
-  const rope = [];
-  const leftRail = [];
-  const count = Math.max(1, Math.ceil(Math.abs(to[0] - from[0]) / 5));
-  for (let i = 0; i <= count; i++) {
-    const t = i / count;
+function hangingWalk(ctx, from, to, sag, palette, board) {
+  const planks = [];
+  const lowerRail = [];
+  const upperRail = [];
+  const count = Math.max(1, Math.ceil(Math.hypot(to[0] - from[0], to[1] - from[1]) / 6));
+  for (let index = 0; index <= count; index++) {
+    const t = index / count;
     const x = lerp(from[0], to[0], t);
-    const y = lerp(from[1], to[1], t) + Math.sin(t * Math.PI) * sag;
-    rope.push([x, y]);
-    leftRail.push([x, y - 9 - Math.sin(t * Math.PI)]);
+    const dip = Math.sin(t * Math.PI);
+    const y = lerp(from[1], to[1], t) + dip * sag;
+    planks.push([x, y]);
+    lowerRail.push([x, y - 6 - dip]);
+    upperRail.push([x + 1, y - 12 - dip]);
   }
-  stroke(ctx, rope, palette.bridge[0], 5);
-  stroke(ctx, leftRail, palette.bridge[0], 2);
-  stroke(ctx, leftRail, palette.bridge[2]);
-  rope.forEach(([x, y], index) => {
-    spot(ctx, x - 2, y - 1, 4, 3, palette.bridge[index % 3 ? 2 : 3]);
-    if (index % 2 === 0) stroke(ctx, [[x, y - 8], [x, y + 1]], palette.bridge[1]);
-    if (index % 6 === 0) spot(ctx, x - 1, y - 11, 2, 13, palette.bridge[3]);
-  });
-}
-
-function drawBranches(ctx, village, row, geometry, palette) {
-  for (const { x, y, side } of geometry.points) {
-    const twist = Math.sin(row * .44 + side * 1.75);
-    const joinY = y + 36 + twist * 19;
-    const axis = trunkAt(village, joinY).x;
-    const curve = cubic([axis - side * 5, joinY], [axis + side * 32, y + 52 - twist * 12],
-      [x - side * (42 + twist * 14), y - 17 + twist * 9], [x + side * (45 + twist * 15), y - 11], 26);
-    limb(ctx, curve, 15 + (row * 3 + (side > 0 ? 8 : 0)) % 12, palette);
-    const outer = cubic([x - side * 17, y + 7], [x + side * 8, y - 23],
-      [x + side * 19, y - 25], [x + side * (37 + twist * 21), y - 36 - row % 4 * 4], 16);
-    limb(ctx, outer, 6 + (row % 5), palette);
-  }
-}
-
-function drawLandings(ctx, village, row, geometry, palette, foliage) {
-  const random = randomFrom(seedFor(village, row * 23 + 91));
-  const middle = interiorStair(village, row, geometry.y + 17);
-  geometry.points.forEach(({ x, y, side }, index) => {
-    hangingWalk(ctx, [x - side * 24, y + 1], middle, 5 + row % 4 * 2, palette);
-    deck(ctx, x, y, side, palette, random);
-    lantern(ctx, x + side * (22 + row % 6), y + 7, 9 + index * 4 + row % 5, row % 3 ? '#ffc477' : '#f5a456');
-    const edge = x + side * (42 + row % 5 * 6);
-    const width = 62 + random() * 64;
-    leafCluster(ctx, edge, y - 23 - random() * 29, width, 34 + random() * 29,
-      palette, random, foliage, row * 5 + index);
-    leafCluster(ctx, x + side * (31 + row % 12), y + 10 + (row % 4) * 4, 46 + random() * 28, 24,
-      palette, random, foliage, row + index + 1);
-    const vine = x + side * (18 + row % 10);
-    const trail = 12 + row % 17;
-    stroke(ctx, [[vine, y + 6], [vine + side * 2, y + 14], [vine + side * 5, y + trail + 7]], palette.leaf[1], 2);
-    for (let step = 3; step < trail; step += 4) {
-      const start = vine + (step % 3) * side;
-      spot(ctx, start - 1, y + 8 + step, 3, 2, palette.leaf[3 + (step % 2)]);
+  stroke(ctx, planks, palette.bridge[0], 6);
+  stroke(ctx, upperRail, palette.bridge[0], 2);
+  stroke(ctx, upperRail, palette.bridge[2]);
+  for (const [index, [x, y]] of planks.entries()) {
+    if (board) {
+      ctx.drawImage(board, Math.round(x) - 4, Math.round(y) - 3, 9, 8);
+    } else {
+      spot(ctx, x - 2, y, 5, 4, palette.bridge[2]);
+      spot(ctx, x - 2, y, 4, 1, palette.bridge[3]);
     }
-  });
+    if (index % 2 === 0) stroke(ctx, [[x, y - 10], [x + 1, y + 3]], palette.bridge[1]);
+    if (index % 5 === 0 || index === planks.length - 1) {
+      spot(ctx, x - 1, y - 14, 3, 16, palette.bridge[0]);
+      spot(ctx, x, y - 13, 1, 14, palette.bridge[3]);
+      spot(ctx, x - 2, y - 13, 5, 1, palette.bridge[2]);
+    }
+  }
+  stroke(ctx, lowerRail, palette.bridge[0], 2);
+  stroke(ctx, lowerRail, palette.bridge[2]);
 }
 
-function drawCrown(ctx, village, palette, foliage) {
+function drawTerraceBough(ctx, village, index, terrace, palette, bough) {
+  const { y, side, homes } = terrace;
+  const outer = homes[side > 0 ? 1 : 0].x;
+  const joinY = y + 47 + Math.round(Math.sin(index * .63) * 15);
+  const join = trunkAt(village, joinY);
+  const baseX = join.x - side * 8;
+  const tipX = outer + side * 25;
+  const extent = Math.abs(tipX - baseX);
+  const main = cubic([baseX, joinY], [baseX + side * extent * .27, y + 55],
+    [baseX + side * extent * .71, y + 7], [tipX, y + 4], 30);
+  paintBough(ctx, main, side, 76 + index % 4 * 5, palette, bough);
+
+  const offshootX = outer - side * 25;
+  const fork = cubic([offshootX, y + 14], [offshootX + side * 26, y + 1],
+    [offshootX + side * 37, y - 17], [outer + side * 24, y - 29], 16);
+  paintBough(ctx, fork, side, 30 + index % 4 * 2, palette, bough);
+}
+
+function drawTerrace(ctx, village, index, terrace, palette, foliage, board) {
+  const { y, side, middle, homes, landing } = terrace;
+  const random = randomFrom(seedFor(village, index * 23 + 91));
+  const left = homes[0];
+  const right = homes[1];
+  const inner = side === -1 ? right : left;
+  hangingWalk(ctx, [inner.x - side * 24, inner.y + 2], landing, 7 + index % 6, palette, board);
+  hangingWalk(ctx, [left.x + 19, left.y + 2], [right.x - 19, right.y + 2], 4 + index % 3, palette, board);
+
+  const outer = side === -1 ? left : right;
+  leafCluster(ctx, outer.x + side * 32, y - 24, 88 + random() * 37, 35 + random() * 16,
+    palette, random, foliage, index * 5 + 1);
+  leafCluster(ctx, middle + side * 12, y + 26, 78 + random() * 30, 24 + random() * 15,
+    palette, random, foliage, index + 4);
+  homes.forEach(({ x, y }, place) => {
+    deck(ctx, x, y, side, palette, random);
+    if ((index + place) % 3 !== 1) lantern(ctx, x + side * (17 + place * 7), y + 8, 9 + index % 10);
+  });
+  lantern(ctx, middle, y + 12, 13 + index % 8, '#efaa57');
+}
+
+function drawCrown(ctx, village, palette, crown, foliage) {
+  const axis = trunkAt(village, CROWN_JOIN_Y).x;
   const random = randomFrom(seedFor(village, 82));
-  const points = [[51, 63], [106, 42], [150, 25], [199, 18], [256, 21],
-    [310, 33], [367, 44], [419, 62], [475, 69], [2, 86], [225, 51], [283, 54]];
-  for (const [index, [x, y]] of points.entries()) {
-    limb(ctx, cubic([235, 103], [224, 68], [x, y + 20], [x, y], 18), 12, palette);
-    leafCluster(ctx, x, y - 8, 91 + random() * 62, 38 + random() * 27, palette, random, foliage, index);
-    if (index % 3 === 0) lantern(ctx, x + 6, y + 11, 14 + index % 6);
+  if (crown) {
+    const width = 436;
+    const x = Math.round(axis - crown.anchor * width);
+    ctx.drawImage(crown.image, x, 4, width, CROWN_JOIN_Y - 3);
+    const cords = [-177, -125, -70, 56, 120, 171];
+    cords.forEach((offset, index) => {
+      const cordX = Math.round(axis + offset);
+      const column = Math.round((cordX - x) * crown.image.width / width);
+      const matte = crown.columns[column];
+      if (!matte) return;
+      const crownBottom = 4 + matte[1] * (CROWN_JOIN_Y - 3) / crown.image.height;
+      lantern(ctx, cordX, Math.round(crownBottom - 5), 12 + index % 3 * 5);
+    });
+  } else {
+    for (const [index, [x, y]] of [[31,60],[105,38],[160,22],[227,29],[286,24],[367,43],[445,54]].entries()) {
+      limb(ctx, cubic([axis, CROWN_JOIN_Y], [axis, 86], [x, y + 19], [x, y], 18), 13, palette);
+      leafCluster(ctx, x, y, 91 + random() * 43, 44 + random() * 14, palette, random, foliage, index);
+    }
   }
 }
 
@@ -490,9 +564,9 @@ function fallbackLawn(village) {
     leafCluster(ctx, x, y, w, h, tone, random, null, 0);
   }
   const meadow = [[0, 220], [73, 207], [147, 196], [218, 206], [277, 197], [336, 215],
-    [404, 198], [480, 199], [480, 318], [0, 318]];
+    [404, 198], [480, 199], [480, CAMERA_HEIGHT], [0, CAMERA_HEIGHT]];
   polygon(ctx, meadow, palette.ground);
-  polygon(ctx, meadow.map(([x, y]) => [x, y < 318 ? y + 20 + Math.sin(x / 47) * 8 : y]), '#535f42');
+  polygon(ctx, meadow.map(([x, y]) => [x, y < CAMERA_HEIGHT ? y + 20 + Math.sin(x / 47) * 8 : y]), '#535f42');
   const path = [[188, 318], [199, 292], [235, 263], [242, 241], [239, 226], [233, 208], [218, 196]];
   stroke(ctx, path, '#927553', 34);
   stroke(ctx, path, '#ab8557', 20);
@@ -502,7 +576,7 @@ function fallbackLawn(village) {
     limb(ctx, cubic([245, 88], [241 + side * 35, 168], [236 + side * 87, 196], [236 + side * 101, 244], 27), 26, palette);
   }
   limb(ctx, cubic([240, 5], [241, 151], [257, 162], [233, 208], 26), 48, palette);
-  plankPath(ctx, cubic([233, 149], [211, 168], [226, 184], [234, 212], 15), palette);
+  stairTreads(ctx, cubic([233, 149], [211, 168], [226, 184], [234, 212], 13), palette);
   for (let index = 0; index < 750; index++) {
     const x = random() * 480;
     const y = 210 + random() * 108;
@@ -532,6 +606,32 @@ function loadVisual(url, receive) {
   image.src = url;
 }
 
+function prepareCrown(source) {
+  const rows = maskSpans(source, true);
+  const foot = rows.slice(-16).filter(Boolean);
+  const median = foot.map(([left, right]) => (left + right) / 2).sort((a, b) => a - b);
+  const anchor = median.length ? median[Math.floor(median.length / 2)] / source.width : .5;
+
+  const image = makeCanvas(source.width, source.height);
+  const ctx = image.getContext('2d');
+  ctx.drawImage(source, 0, 0);
+  const fadeStart = image.height - Math.ceil(image.height * .15);
+  const fade = ctx.createLinearGradient(0, fadeStart, 0, image.height);
+  fade.addColorStop(0, '#000');
+  fade.addColorStop(1, '#0000');
+  ctx.globalCompositeOperation = 'destination-in';
+  ctx.fillStyle = fade;
+  ctx.fillRect(0, 0, image.width, image.height);
+  return { image, anchor, columns: maskSpans(source, false) };
+}
+
+function prepareBranch(image) {
+  const columns = maskSpans(image, false);
+  const visible = columns.filter(Boolean);
+  const middle = ([top, bottom]) => (top + bottom) / 2;
+  return { image, columns, firstY: middle(visible[0]), lastY: middle(visible.at(-1)) };
+}
+
 export function createWorld(canvas, onAssetsReady) {
   canvas.width = WORLD_WIDTH;
   canvas.height = CAMERA_HEIGHT;
@@ -544,18 +644,27 @@ export function createWorld(canvas, onAssetsReady) {
   let generatedLawn = null;
   let lawnWidth = WORLD_WIDTH;
   let foliage = null;
-  let bark = null;
+  const parts = {};
 
   loadVisual('assets/world/foliage.webp', image => {
     foliage = image;
     chunks.clear();
     onAssetsReady();
   });
-  loadVisual('assets/world/bark.webp', image => {
-    bark = image;
-    chunks.clear();
-    onAssetsReady();
-  });
+  const artParts = {
+    trunk: ['trunk.webp', image => ({ image, rows: maskSpans(image, true) })],
+    branch: ['branch.webp', prepareBranch],
+    crown: ['crown.webp', prepareCrown],
+    tread: ['stair-tread.png', image => image],
+    board: ['bridge-board.png', image => image],
+  };
+  for (const [part, [file, prepare]] of Object.entries(artParts)) {
+    loadVisual(`assets/tree/${file}`, image => {
+      parts[part] = prepare(image);
+      chunks.clear();
+      onAssetsReady();
+    });
+  }
   function prepareLawn() {
     if (!lawnImage) return;
     const transition = makeCanvas(WORLD_WIDTH, CAMERA_HEIGHT);
@@ -586,14 +695,21 @@ export function createWorld(canvas, onAssetsReady) {
     const palette = palettes[village];
     const top = index * CHUNK_HEIGHT;
     const bottom = top + CHUNK_HEIGHT;
-    const rows = rowsBetween(top - 130, bottom + 125);
+    const candidates = terracesBetween(top - 235, bottom + 135);
     layer.translate(0, -top);
-    const areas = rows.map(row => [row, rowGeometry(village, row)]);
-    areas.forEach(([row, geometry]) => drawBranches(layer, village, row, geometry, palette));
-    paintTrunk(layer, village, palette, top, bottom, bark);
-    if (top < 135) drawCrown(layer, village, palette, foliage);
-    areas.forEach(([row, geometry]) => drawStair(layer, village, row, geometry, palette));
-    areas.forEach(([row, geometry]) => drawLandings(layer, village, row, geometry, palette, foliage));
+    const areas = candidates.map(number => [number, terraceAt(village, number)]);
+    const nearby = areas.filter(([, terrace]) => terrace.y >= top - 121 && terrace.y <= bottom + 77);
+    nearby.forEach(([number, terrace]) => drawTerraceBough(layer, village, number, terrace, palette, parts.branch));
+    paintTrunk(layer, village, palette, top, bottom, parts.trunk);
+    if (top === 0) drawCrown(layer, village, palette, parts.crown, foliage);
+    areas.forEach(([number, terrace], offset) => {
+      const next = areas[offset + 1]?.[1];
+      if (!next && number !== TERRACE_COUNT - 1) return;
+      if (terrace.y <= bottom + 26 && (next?.y ?? GROUND_Y + 29) >= top - 24) {
+        drawStair(layer, village, number, terrace, next, palette, parts.tread);
+      }
+    });
+    nearby.forEach(([number, terrace]) => drawTerrace(layer, village, number, terrace, palette, foliage, parts.board));
 
     const random = randomFrom(seedFor(village, index * 19));
     for (let i = 0; i < 46; i++) {

@@ -14,6 +14,10 @@ const routes = {
   settings: { element: byId('settings-view'), url: '?view=settings' },
 };
 const villageEnglish = { forest: 'THE ENCHANTED FOREST', prayer: 'THE PRAYER VILLAGE' };
+const villageAudience = {
+  forest: '개인 후원자의 이름을 담는 숲입니다.',
+  prayer: '기관 후원자의 이름을 담는 마을입니다.',
+};
 const atlasColumns = 13;
 const atlasRows = 5;
 const atlasSize = atlasColumns * atlasRows;
@@ -24,6 +28,7 @@ const frame = byId('scene-frame');
 const scene = byId('scene');
 const houses = byId('houses');
 const floorSlider = byId('floor-slider');
+floorSlider.max = FLOOR_COUNT;
 const searchDialog = byId('search-dialog');
 const searchInput = byId('search-input');
 const results = byId('results');
@@ -172,6 +177,7 @@ function applyVillageLabels() {
   byId('village-title').textContent = village.title;
   byId('village-name').textContent = villageEnglish[currentVillage];
   byId('village-description').textContent = village.description;
+  byId('village-audience').textContent = villageAudience[currentVillage];
   document.querySelectorAll('.village-tab').forEach(button => {
     button.textContent = content.villages[button.dataset.village].title;
     button.setAttribute('aria-pressed', String(currentVillage === button.dataset.village && currentRoute === 'world'));
@@ -376,7 +382,7 @@ function openSearch() {
 
 function locate(home) {
   if (currentRoute !== 'world') navigate('world');
-  switchVillage(home.village, cameraForHome(home.village, home.position));
+  switchVillage(home.village, cameraForHome(home.position));
   return onScreenHomes.get(home.id);
 }
 
