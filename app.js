@@ -13,10 +13,9 @@ const routes = {
   world: { element: byId('explorer'), url: './' },
   directory: { element: byId('directory-view'), url: '?view=directory' },
 };
-const villageEnglish = { forest: 'THE ENCHANTED FOREST', prayer: 'THE PRAYER VILLAGE' };
 const villageAudience = {
-  forest: '개인 후원자의 이름을 담는 숲입니다.',
-  prayer: '기관 후원자의 이름을 담는 마을입니다.',
+  forest: '개인 후원자의 집',
+  prayer: '기관 후원자의 집',
 };
 const atlasColumns = 13;
 const atlasRows = 5;
@@ -27,7 +26,10 @@ const explorer = routes.world.element;
 const frame = byId('scene-frame');
 const scene = byId('scene');
 const houses = byId('houses');
+const floorPicker = byId('floor-picker');
 const floorSlider = byId('floor-slider');
+const sceneCaption = byId('scene-caption');
+const searchOpen = byId('search-open');
 const searchDialog = byId('search-dialog');
 const searchInput = byId('search-input');
 const results = byId('results');
@@ -41,7 +43,7 @@ const signArea = byId('sign-area');
 const signGrid = byId('sign-grid');
 const directoryInput = byId('directory-search');
 const directoryPageSelect = byId('directory-page');
-const directoryVillage = byId('directory-village');
+const directoryScopes = [...document.querySelectorAll('[data-directory-scope]')];
 const directorySort = byId('directory-sort');
 const siteHeader = document.querySelector('.site-header');
 const loadView = byId('load-view');
@@ -56,6 +58,8 @@ let scrollScale = 1;
 let scrollFrame = null;
 let currentRoute = null;
 let activeHouse = null;
+let locatedHouse = null;
+let directoryScope = 'all';
 let closingDialog = false;
 let searchLimit = 8;
 let directoryPage = 0;
@@ -144,6 +148,10 @@ function updateHouses(places) {
     const vertical = (y - Math.round(cameraY)) / CAMERA_HEIGHT;
     button.style.setProperty('--y', `${vertical * 100}%`);
     button.tabIndex = vertical < .02 || vertical > 1.09 ? -1 : 0;
+    const located = home === locatedHouse;
+    button.toggleAttribute('data-located', located);
+    if (located) button.setAttribute('aria-current', 'location');
+    else button.removeAttribute('aria-current');
   }
 }
 
@@ -167,9 +175,13 @@ function showCamera(y) {
     range = first === last ? `${first}호` : `${first}–${last}호`;
   }
 
-  byId('floor-name').textContent = lawn ? '잔디 광장' : `${height}층`;
+  floorPicker.value = height;
   byId('floor-range').textContent = range;
-  byId('scene-caption').textContent = lawn ? '가을빛이 내려앉은 잔디 광장' : '등불이 켜진 집을 눌러 방문하세요';
+  const showsLocation = locatedHouse && onScreenHomes.has(locatedHouse.id);
+  sceneCaption.toggleAttribute('data-located', !!showsLocation);
+  sceneCaption.textContent = showsLocation
+    ? `${numberLabel(locatedHouse.id)}호 · 찾은 집`
+    : lawn ? '층을 선택해 나무로 돌아갈 수 있어요.' : '집을 눌러 방문 · 스크롤로 층 이동';
   byId('floor-up').disabled = floor === 0;
   byId('floor-down').disabled = lawn;
   byId('jump-top').disabled = floor === 0;
@@ -217,16 +229,25 @@ function applyVillageLabels() {
   const village = content.villages[currentVillage];
   scene.dataset.village = currentVillage;
   byId('village-title').textContent = village.title;
-  byId('village-name').textContent = villageEnglish[currentVillage];
   byId('village-description').textContent = village.description;
   byId('village-audience').textContent = villageAudience[currentVillage];
   document.querySelectorAll('.village-tab').forEach(button => {
     button.textContent = content.villages[button.dataset.village].title;
     button.setAttribute('aria-pressed', String(currentVillage === button.dataset.village && currentRoute === 'world'));
   });
-  for (const id of VILLAGES) {
-    directoryVillage.querySelector(`option[value="${id}"]`).textContent = content.villages[id].title;
+}
+
+function prepareFloorPicker(layout) {
+  if (floorPicker.options.length !== layout.floors + 1) {
+    const choices = Array.from({ length: layout.floors + 1 }, (_, index) => {
+      const floor = layout.floors - index;
+      const label = floor === 0 ? '잔디 광장'
+        : index === 0 ? `${floor}층 · 꼭대기` : `${floor}층`;
+      return new Option(label, floor);
+    });
+    floorPicker.replaceChildren(...choices);
   }
+  floorPicker.disabled = !layout.floors;
 }
 
 document.querySelectorAll('.village-tab').forEach(button => {
@@ -240,10 +261,12 @@ byId('floor-up').addEventListener('click', () => stepFloor(-1));
 byId('floor-down').addEventListener('click', () => stepFloor(1));
 byId('jump-top').addEventListener('click', () => goToCamera(0));
 byId('jump-ground').addEventListener('click', () => goToCamera(villages[currentVillage].layout.groundY));
-floorSlider.addEventListener('input', () => {
+function goToSelectedFloor(event) {
   const layout = villages[currentVillage].layout;
-  goToCamera(cameraForFloor(layout, layout.floors - Number(floorSlider.value)));
-});
+  goToCamera(cameraForFloor(layout, layout.floors - Number(event.currentTarget.value)));
+}
+floorSlider.addEventListener('input', goToSelectedFloor);
+floorPicker.addEventListener('change', goToSelectedFloor);
 explorer.addEventListener('keydown', event => {
   if (event.target !== explorer || event.altKey || event.metaKey || event.ctrlKey) return;
   if (event.key === 'PageUp') stepFloor(-1);
@@ -253,6 +276,18 @@ explorer.addEventListener('keydown', event => {
   else return;
   event.preventDefault();
 });
+
+function writeHomeName(label, home, text) {
+  const organization = home.village === 'prayer' && text.match(/^(.*?)(\([^()]*\))$/u);
+  label.textContent = organization ? organization[1] : text;
+  if (organization) {
+    const representative = document.createElement('span');
+    representative.className = 'name-representative';
+    representative.textContent = organization[2];
+    label.append(representative);
+  }
+  return organization ? organization[1].length : text.length;
+}
 
 function makeSign(home) {
   const sign = document.createElement('button');
@@ -265,17 +300,8 @@ function makeSign(home) {
   sign.title = `${home.person} · ${numberLabel(home.id)}호`;
   const name = document.createElement('span');
   name.className = 'sign-name';
-  const organization = home.village === 'prayer' && home.person.match(/^(.*?)(\([^()]*\))$/u);
-  if (organization) {
-    if (organization[1].length >= 12) sign.classList.add('long-sign-title');
-    name.textContent = organization[1];
-    const representative = document.createElement('span');
-    representative.className = 'sign-representative';
-    representative.textContent = organization[2];
-    name.append(representative);
-  } else {
-    name.textContent = home.person;
-  }
+  const nameLength = writeHomeName(name, home, home.person);
+  if (home.village === 'prayer' && nameLength >= 12) sign.classList.add('long-sign-title');
   const number = document.createElement('span');
   number.className = 'sign-number';
   number.textContent = `${numberLabel(home.id)}호${home.sample && content.contributors.length ? ' · 예시' : ''}`;
@@ -285,8 +311,10 @@ function makeSign(home) {
 }
 
 function renderDirectory() {
-  const village = directoryVillage.value;
-  const roster = homes.filter(home => home.person && (village === 'all' || home.village === village));
+  const roster = directoryScope === 'all' ? homes : villages[directoryScope].houses;
+  for (const button of directoryScopes) {
+    button.setAttribute('aria-pressed', String(button.dataset.directoryScope === directoryScope));
+  }
   const query = directoryInput.value.trim();
   const matching = findHomes(roster, query);
   if (directorySort.value === 'name') {
@@ -309,7 +337,7 @@ function renderDirectory() {
   const empty = byId('empty-directory');
   empty.hidden = page.length > 0;
   byId('empty-directory-message').textContent = homes.length
-    ? '이 조건에 맞는 팻말이 없습니다. 검색어와 마을 선택을 확인해 주세요.'
+    ? '이 조건에 맞는 팻말이 없습니다. 검색어와 후원자 구분을 확인해 주세요.'
     : '아직 등록된 팻말이 없습니다.';
   byId('directory-reset').textContent = homes.length ? '검색 조건 지우기' : '마을 둘러보기';
 
@@ -349,7 +377,17 @@ function filterDirectory() {
 }
 
 onCommittedInput(directoryInput, filterDirectory);
-directoryVillage.addEventListener('change', filterDirectory);
+for (const button of directoryScopes) {
+  const scope = button.dataset.directoryScope;
+  const count = scope === 'all' ? homes.length : villages[scope].houses.length;
+  button.querySelector('span').textContent = count.toLocaleString('ko');
+  if (scope !== 'all') button.title = content.villages[scope].title;
+  button.addEventListener('click', () => {
+    if (directoryScope === scope) return;
+    directoryScope = scope;
+    filterDirectory();
+  });
+}
 directorySort.addEventListener('change', filterDirectory);
 for (const [id, direction] of [['directory-prev', -1], ['directory-next', 1]]) {
   const control = byId(id);
@@ -370,7 +408,7 @@ function clearDirectoryQuery() {
 byId('directory-clear').addEventListener('click', clearDirectoryQuery);
 byId('directory-reset').addEventListener('click', () => {
   if (!homes.length) return navigate('world');
-  directoryVillage.value = 'all';
+  directoryScope = 'all';
   clearDirectoryQuery();
 });
 
@@ -398,18 +436,34 @@ document.addEventListener('keydown', event => {
 
 function viewFromLocation() {
   const params = new URLSearchParams(location.search);
+  const route = params.get('view') === 'directory' ? 'directory' : 'world';
+  const houseId = params.get('house') ?? '';
+  const home = route === 'world' && /^\d{1,6}$/u.test(houseId)
+    ? homesById.get(Number(houseId)) ?? null
+    : null;
   return {
-    route: params.get('view') === 'directory' ? 'directory' : 'world',
-    village: params.get('village') === 'prayer' ? 'prayer' : 'forest',
+    route,
+    village: home?.village ?? (params.get('village') === 'prayer' ? 'prayer' : 'forest'),
+    home,
   };
 }
 
-function routeUrl(route, village = currentVillage) {
-  return route === 'world' && village === 'prayer' ? '?village=prayer' : routes[route].url;
+function routeUrl(route, village = currentVillage, home = null) {
+  if (route !== 'world') return routes[route].url;
+  const params = new URLSearchParams();
+  if (village === 'prayer') params.set('village', village);
+  if (home) params.set('house', home.id);
+  const query = params.toString();
+  return query ? '?' + query : routes.world.url;
 }
 
-function showRoute(route, moveFocus) {
+function showRoute(route, moveFocus, village = currentVillage, home = null) {
   currentRoute = route;
+  locatedHouse = home;
+  if (route === 'world') {
+    currentVillage = village;
+    if (home) cameraByVillage[village] = cameraForHome(villages[village].layout, home.position);
+  }
   for (const [name, view] of Object.entries(routes)) view.element.hidden = route !== name;
   closeMenu();
   document.querySelectorAll('a[data-route]').forEach(link => {
@@ -418,25 +472,32 @@ function showRoute(route, moveFocus) {
     else link.removeAttribute('aria-current');
   });
   byId('skip-content').setAttribute('href', '#' + routes[route].element.id);
+  const searchLabel = route === 'directory' ? '명단 검색' : '집 찾기';
+  byId('search-open-label').textContent = searchLabel;
+  searchOpen.setAttribute('aria-label', searchLabel);
+  if (route === 'world') searchOpen.setAttribute('aria-haspopup', 'dialog');
+  else searchOpen.removeAttribute('aria-haspopup');
   applyVillageLabels();
-  if (route === 'world') sizeWorld();
-  else {
+  if (route === 'world') {
+    prepareFloorPicker(villages[currentVillage].layout);
+    sizeWorld();
+  } else {
     fitDirectory();
     renderDirectory();
   }
-  if (moveFocus) routes[route].element.focus({ preventScroll: true });
+  if (moveFocus) (onScreenHomes.get(home?.id) ?? routes[route].element).focus({ preventScroll: true });
 }
 
-function navigate(route, village = currentVillage) {
-  const changed = route !== currentRoute || (route === 'world' && village !== currentVillage);
+function navigate(route, village = currentVillage, home = null) {
+  const changed = route !== currentRoute
+    || (route === 'world' && (village !== currentVillage || home !== locatedHouse));
   if (!changed && !openDialogs.length) {
     if (!menu.hidden) closeMenu(true);
     return;
   }
-  history.pushState(null, '', routeUrl(route, village));
+  history.pushState(null, '', routeUrl(route, village, home));
   syncDialogs([], null, false);
-  if (route === 'world') currentVillage = village;
-  showRoute(route, true);
+  showRoute(route, true, village, home);
 }
 
 document.querySelectorAll('a[data-route]').forEach(link => {
@@ -459,6 +520,7 @@ function renderSearch() {
     const button = document.createElement('button');
     button.type = 'button';
     button.className = 'search-result';
+    button.dataset.searchHome = home.id;
     button.setAttribute('aria-haspopup', 'dialog');
     const name = document.createElement('span');
     name.textContent = home.title;
@@ -490,6 +552,10 @@ function clearSearch() {
 
 function openSearch(trigger) {
   closeMenu();
+  if (currentRoute === 'directory') {
+    directoryInput.focus();
+    return;
+  }
   pushDialog({ type: 'search' }, trigger);
 }
 
@@ -501,14 +567,15 @@ function prepareHome(home) {
   activeHouse = home;
   const floor = floorForHome(villages[home.village].layout, home.position);
   byId('home-village').textContent = content.villages[home.village].title + ' · ' + floor + '층 · ' + numberLabel(home.id) + '호';
-  byId('home-title').textContent = home.title;
-  const note = byId('home-note');
-  note.hidden = false;
-  note.textContent = home.note || '이 나무에 함께해 주셔서 감사합니다.';
+  writeHomeName(byId('home-title'), home, home.title);
+  byId('home-note').textContent = home.note || '이 나무에 함께해 주셔서 감사합니다.';
   const searched = openDialogs.some(entry => entry.layer.type === 'search');
-  byId('home-return').textContent = searched ? '검색으로 돌아가기'
+  const homeReturn = byId('home-return');
+  const canLocate = searched || currentRoute === 'directory';
+  homeReturn.textContent = searched ? '검색으로 돌아가기'
     : currentRoute === 'directory' ? '명단으로 돌아가기' : '마을로 돌아가기';
-  byId('home-locate').hidden = currentRoute === 'world' && onScreenHomes.has(home.id);
+  homeReturn.className = canLocate ? 'secondary-button' : 'primary-button';
+  byId('home-locate').hidden = !canLocate;
   byId('room-image').src = 'assets/world/' + home.village + '-interior.webp';
   roomOrnament.hidden = !home.ornament;
   roomOrnament.replaceChildren();
@@ -529,6 +596,14 @@ const dialogs = { search: searchDialog, room: homeDialog, ornament: ornamentDial
 function layersFromHistory() {
   if (history.state?.dialogSession !== dialogSession || !Array.isArray(history.state.layers)) return [];
   return history.state.layers;
+}
+
+function dialogInvoker(layer) {
+  if (layer.type === 'search') return searchOpen;
+  if (layer.type === 'ornament') return roomOrnament;
+  if (searchDialog.open) return results.querySelector(`[data-search-home="${layer.id}"]`) ?? searchInput;
+  if (currentRoute === 'directory') return signGrid.querySelector(`[data-sign-home="${layer.id}"]`) ?? directoryInput;
+  return onScreenHomes.get(layer.id) ?? explorer;
 }
 
 function syncDialogs(layers, trigger = null, restoreFocus = true) {
@@ -554,7 +629,7 @@ function syncDialogs(layers, trigger = null, restoreFocus = true) {
   }
 
   for (const layer of layers.slice(shared)) {
-    const invoker = trigger ?? document.activeElement;
+    const invoker = trigger ?? dialogInvoker(layer);
     const dialog = dialogs[layer.type];
     if (layer.type === 'room') prepareHome(homesById.get(layer.id));
     else if (layer.type === 'search') renderSearch();
@@ -586,24 +661,31 @@ function dismissDialog() {
 
 window.addEventListener('popstate', () => {
   closingDialog = false;
-  const { route, village } = viewFromLocation();
-  if (route !== currentRoute || (route === 'world' && village !== currentVillage)) {
+  const { route, village, home } = viewFromLocation();
+  if (route !== currentRoute || (route === 'world' && (village !== currentVillage || home !== locatedHouse))) {
     syncDialogs([], null, false);
-    if (route === 'world') currentVillage = village;
-    showRoute(route, true);
+    showRoute(route, true, village, home);
   }
   syncDialogs(layersFromHistory());
 });
 
-for (const id of ['search-open', 'welcome-search']) {
-  byId(id).addEventListener('click', event => openSearch(event.currentTarget));
+function openFirstResult(event, list) {
+  if (event.key !== 'Enter' || event.isComposing || event.keyCode === 229 || !event.currentTarget.value.trim()) return;
+  const result = list.querySelector('button');
+  if (result) {
+    event.preventDefault();
+    result.click();
+  }
 }
+
+searchOpen.addEventListener('click', () => openSearch(searchOpen));
+directoryInput.addEventListener('keydown', event => openFirstResult(event, signGrid));
 document.addEventListener('keydown', event => {
   if (event.key !== '/' || event.altKey || event.ctrlKey || event.metaKey || event.isComposing
     || openDialogs.length || event.target.closest?.('input, textarea, select, [contenteditable]')) return;
   event.preventDefault();
   const focused = document.activeElement;
-  openSearch(focused && focused !== document.body ? focused : byId('search-open'));
+  openSearch(focused && focused !== document.body ? focused : searchOpen);
 });
 onCommittedInput(searchInput, updateSearch, searchDialog);
 searchInput.addEventListener('keydown', event => {
@@ -613,12 +695,7 @@ searchInput.addEventListener('keydown', event => {
     dismissDialog();
     return;
   }
-  if (event.key !== 'Enter') return;
-  const result = results.querySelector('button');
-  if (result) {
-    event.preventDefault();
-    result.click();
-  }
+  openFirstResult(event, results);
 });
 byId('search-clear').addEventListener('click', clearSearch);
 byId('search-reset').addEventListener('click', clearSearch);
@@ -652,10 +729,7 @@ for (const dialog of Object.values(dialogs)) {
 
 byId('home-locate').addEventListener('click', () => {
   const home = activeHouse;
-  if (!home) return;
-  navigate('world', home.village);
-  goToCamera(cameraForHome(villages[home.village].layout, home.position));
-  onScreenHomes.get(home.id)?.focus({ preventScroll: true });
+  if (home) navigate('world', home.village, home);
 });
 
 const brandTitle = byId('brand-title');
@@ -663,8 +737,7 @@ brandTitle.textContent = content.siteTitle;
 brandTitle.title = content.siteTitle;
 document.title = content.siteTitle + ' | KOMKED';
 const start = viewFromLocation();
-currentVillage = start.village;
 const focusInitialView = loadView.contains(document.activeElement);
 loadView.hidden = true;
 siteHeader.inert = false;
-showRoute(start.route, focusInitialView);
+showRoute(start.route, focusInitialView || !!start.home, start.village, start.home);

@@ -34,7 +34,7 @@
     <div class="header-tools">
       <a class="directory-link directory-plaque" href="?view=directory" data-route="directory">후원자 명단</a>
       <button class="search-open" id="search-open" type="button" aria-label="집 찾기" aria-keyshortcuts="/" aria-haspopup="dialog">
-        <span class="search-icon" aria-hidden="true"></span><span>집 찾기</span><kbd aria-hidden="true">/</kbd>
+        <span class="search-icon" aria-hidden="true"></span><span id="search-open-label">집 찾기</span><kbd aria-hidden="true">/</kbd>
       </button>
     </div>
   </header>
@@ -53,18 +53,15 @@
         <div class="scene-layout">
           <div class="scene-interface">
             <div class="village-intro">
-              <span class="village-name" id="village-name" lang="en">THE ENCHANTED FOREST</span>
               <h1 id="village-title">신비의 숲</h1>
               <p id="village-description">작은 빛들이 모여<br>하나의 숲이 되는 곳.</p>
               <p class="village-audience" id="village-audience">개인 후원자의 이름을 담는 숲입니다.</p>
-              <button class="welcome-search secondary-button" id="welcome-search" type="button" aria-haspopup="dialog">
-                집 찾기 <span aria-hidden="true">↗</span>
-              </button>
             </div>
             <div class="explore-controls">
               <div class="floor-summary">
-                <div>
-                  <strong id="floor-name">나무 마을</strong>
+                <div class="floor-position">
+                  <label class="visually-hidden" for="floor-picker">이동할 층</label>
+                  <select id="floor-picker" aria-describedby="floor-range"></select>
                   <small id="floor-range">나무 위 집</small>
                 </div>
                 <div class="floor-arrows">
@@ -83,12 +80,9 @@
           <div class="scene-frame" id="scene-frame">
             <canvas id="world-canvas" aria-hidden="true"></canvas>
             <div class="houses" id="houses" aria-label="지금 보이는 집"></div>
-            <p class="scene-caption" id="scene-caption">등불이 켜진 집을 눌러 방문하세요</p>
+            <p class="scene-caption" id="scene-caption">집을 눌러 방문하세요 · 스크롤로 층 이동</p>
           </div>
         </div>
-        <footer class="scene-footer">
-          <span>스크롤하거나 위·아래 버튼을 눌러 층을 이동하세요.</span>
-        </footer>
       </section>
     </div>
   </main>
@@ -105,15 +99,15 @@
       <div class="directory-controls">
         <div class="field-search">
           <span class="search-icon" aria-hidden="true"></span>
-          <input id="directory-search" type="search" lang="ko" autocomplete="off" spellcheck="false"
-            placeholder="후원자 이름·초성·집 번호" aria-label="후원자 이름 또는 집 번호">
+          <input id="directory-search" type="search" lang="ko" enterkeyhint="search" autocomplete="off" spellcheck="false"
+            placeholder="이름·초성·집 번호" aria-label="후원자 이름 또는 집 번호">
           <button id="directory-clear" class="clear-search" type="button" aria-label="명단 검색어 지우기" hidden>×</button>
         </div>
-        <select id="directory-village" aria-label="마을별 보기">
-          <option value="all">전체 마을</option>
-          <option value="forest">신비의 숲</option>
-          <option value="prayer">기도의 마을</option>
-        </select>
+        <div class="directory-scope" role="group" aria-label="후원자 구분">
+          <button type="button" data-directory-scope="all" aria-pressed="true">전체 <span></span></button>
+          <button type="button" data-directory-scope="forest" aria-pressed="false">개인 <span></span></button>
+          <button type="button" data-directory-scope="prayer" aria-pressed="false">기관 <span></span></button>
+        </div>
         <select id="directory-sort" aria-label="팻말 정렬">
           <option value="number">집 번호순</option>
           <option value="name">이름순</option>
@@ -157,23 +151,23 @@
     <button class="secondary-button more-results" type="button" id="more-results" hidden>결과 더 보기</button>
   </dialog>
 
-  <dialog class="dialog home-dialog" id="home-dialog" aria-labelledby="home-title">
-    <form method="dialog"><button class="close" type="submit" aria-label="집에서 나가기">×</button></form>
+  <dialog class="dialog home-dialog" id="home-dialog" aria-labelledby="home-title" aria-describedby="home-village">
+    <header class="home-heading">
+      <p class="home-village" id="home-village"></p>
+      <h2 id="home-title" tabindex="-1"></h2>
+      <form method="dialog"><button class="close" type="submit" aria-label="집에서 나가기">×</button></form>
+    </header>
     <div class="home-art">
       <img id="room-image" alt="" draggable="false" decoding="async">
       <button id="room-ornament" class="room-ornament" type="button" aria-haspopup="dialog" aria-controls="ornament-dialog" hidden></button>
     </div>
-    <div class="home-content">
-      <div class="home-info">
-        <p class="home-village" id="home-village"></p>
-        <h2 id="home-title" tabindex="-1"></h2>
-        <p class="home-note" id="home-note" hidden></p>
-      </div>
+    <footer class="home-content">
+      <p class="home-note" id="home-note"></p>
       <div class="home-actions">
-        <button class="secondary-button" id="home-locate" type="button" hidden>나무에서 위치 보기</button>
-        <form method="dialog"><button class="primary-button" id="home-return" type="submit">마을로 돌아가기</button></form>
+        <form method="dialog"><button class="secondary-button" id="home-return" type="submit">마을로 돌아가기</button></form>
+        <button class="primary-button" id="home-locate" type="button" hidden>나무에서 이 집 보기</button>
       </div>
-    </div>
+    </footer>
   </dialog>
 
   <dialog class="dialog ornament-dialog" id="ornament-dialog" aria-labelledby="ornament-title">
