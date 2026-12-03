@@ -25,6 +25,14 @@ button:focus-visible, a:focus-visible, input:focus-visible, select:focus-visible
   outline: 2px solid #ffe0a2;
   outline-offset: 4px;
 }
+:is(.house, .wood-sign, .directory-plaque, .room-ornament) { -webkit-tap-highlight-color: transparent; }
+:is(.house, .wood-sign, .directory-plaque, .room-ornament):focus-visible { outline: none; }
+:is(.house:focus-visible .house-name, .wood-sign:focus-visible .sign-name,
+    .directory-plaque:focus-visible, .room-ornament:focus-visible .ornament-hint) {
+  text-decoration: underline;
+  text-decoration-thickness: 2px;
+  text-underline-offset: 2px;
+}
 [hidden] { display: none !important; }
 
 .skip-link {
@@ -172,6 +180,7 @@ button:focus-visible, a:focus-visible, input:focus-visible, select:focus-visible
 }
 .directory-plaque:is(:hover, :focus-visible, [aria-current="page"]) { filter: brightness(1.14); }
 .directory-plaque:hover { transform: translateY(-1px); }
+.directory-plaque:active { filter: brightness(.98); }
 .directory-plaque[aria-current="page"] { text-decoration: underline; text-underline-offset: 3px; }
 
 .search-open, .primary-button, .secondary-button {
@@ -411,7 +420,6 @@ button:disabled { opacity: .49; }
   border: 0;
   background: none;
   pointer-events: auto;
-  -webkit-tap-highlight-color: #ffc47445;
 }
 .house-sprite {
   position: absolute;
@@ -427,6 +435,7 @@ button:disabled { opacity: .49; }
   transform: translateY(-2px);
   filter: drop-shadow(0 0 5px #ffbd6c8a) brightness(1.15);
 }
+.house:active .house-sprite { filter: brightness(1.18); }
 .house-name {
   position: absolute;
   top: 94%;
@@ -490,10 +499,16 @@ button:disabled { opacity: .49; }
 
 .directory-view {
   overflow: auto;
+  overscroll-behavior-y: contain;
+  scrollbar-width: thin;
+  scrollbar-color: #766347 #182224;
   background: linear-gradient(#15201ecb, #10191884), #202a24 url("assets/tree/directory-wood.webp") center / cover no-repeat;
 }
-.directory-shell { width: min(1220px, 100%); margin-inline: auto; padding-inline: clamp(17px, 4.25vw, 70px); }
-.directory-shell { display: flex; height: 100%; min-height: 348px; flex-direction: column; padding-block: clamp(15px, 4vh, 30px) max(12px, env(safe-area-inset-bottom, 0px)); }
+.directory-shell {
+  width: min(1220px, 100%);
+  margin-inline: auto;
+  padding: clamp(15px, 4vh, 30px) clamp(17px, 4.25vw, 70px) max(16px, env(safe-area-inset-bottom, 0px));
+}
 .directory-heading { display: flex; align-items: end; justify-content: space-between; gap: 18px; }
 .directory-heading h1 {
   margin: 0 0 5px;
@@ -577,7 +592,7 @@ button:disabled { opacity: .49; }
 }
 .clear-search:is(:hover, :focus-visible) { background: #304036; }
 .clear-search:focus-visible { outline-offset: -4px; }
-.directory-controls select, .directory-pagination select {
+.directory-controls select {
   min-width: 0;
   min-height: var(--hit);
   padding: 7px 10px;
@@ -598,7 +613,6 @@ button:disabled { opacity: .49; }
 }
 .directory-count p { margin: 0; }
 .sample-disclosure { color: #e4e4d6; font-size: 12px; text-align: right; }
-.directory-sign-area { position: relative; min-height: 0; flex: 1 1 0; }
 .sign-grid {
   --sign-columns: 6;
   --sign-height: 85px;
@@ -657,8 +671,6 @@ button:disabled { opacity: .49; }
   background: #202c2b;
 }
 .empty-state p { margin: 0; color: #eddcca; font-size: 15px; line-height: 1.6; }
-.directory-pagination { display: flex; flex: 0 0 auto; align-items: center; justify-content: center; gap: 8px; min-height: var(--hit); padding-top: 7px; }
-.directory-pagination button { min-width: 76px; padding-block: 7px; }
 
 .dialog {
   position: fixed;
@@ -756,8 +768,7 @@ button:disabled { opacity: .49; }
   .directory-shell {
     display: grid;
     grid-template-columns: minmax(0, 1fr) minmax(420px, 51%);
-    grid-template-rows: auto auto minmax(0, 1fr) auto;
-    grid-template-areas: "heading controls" "count count" "signs signs" "pages pages";
+    grid-template-areas: "heading controls" "count count" "signs signs";
     column-gap: 16px;
     padding-top: 20px;
   }
@@ -767,7 +778,6 @@ button:disabled { opacity: .49; }
   .directory-controls { grid-area: controls; align-self: end; margin-top: 0; }
   .directory-count { grid-area: count; margin-block: 10px 6px; }
   .directory-sign-area { grid-area: signs; }
-  .directory-pagination { grid-area: pages; }
 }
 @media (max-width: 1000px) {
   .header-tools { gap: 9px; }

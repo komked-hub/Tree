@@ -8,7 +8,7 @@ Scroll, use the height controls, or find a house by its name or number. A house 
 
 ## Supporter directory and content
 
-The directory fits named plaques into screen-sized pages, with search, village filters, and sorting. `site-content.json` supplies the published content. Each contributor includes a unique `id`, `village` (`forest` or `prayer`), and `name`. Optional fields are `note` and `ornament` (`sprout`, `sapling`, `zelkova`, or `woodland`). Use a new `revision` when publishing a new roster so drafts for an older roster do not mask the update.
+The directory displays named plaques in a continuous scrolling grid, with search, village filters, and sorting. `site-content.json` supplies the published content. Each contributor includes a unique `id`, `village` (`forest` or `prayer`), and `name`. Optional fields are `note` and `ornament` (`sprout`, `sapling`, `zelkova`, or `woodland`). Use a new `revision` when publishing a new roster so drafts for an older roster do not mask the update.
 
 Open `http://127.0.0.1:4173/settings.local.html` to edit site wording and house records. The loopback editor saves a draft in the current browser and can export it as JSON. Provide the approved roster as `site-content.local.json` for loopback preview. To publish the roster, copy that file to `site-content.json` in the deployment bundle. The published roster sets `sampleNames` to `false`.
 

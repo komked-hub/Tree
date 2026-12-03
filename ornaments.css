@@ -15,7 +15,7 @@
   transition: filter 180ms ease;
 }
 
-.room-ornament:hover, .room-ornament:focus-visible {
+.room-ornament:is(:hover, :focus-visible, :active) {
   filter: brightness(1.11);
 }
 
@@ -31,6 +31,12 @@
   font-size: 12px;
   line-height: 1.1;
   white-space: nowrap;
+}
+
+.room-ornament:focus-visible .ornament-hint {
+  border-color: var(--gold);
+  background: var(--gold);
+  color: #2c231c;
 }
 
 .room-ornament[data-village="prayer"] {

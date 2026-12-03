@@ -23,6 +23,7 @@ const atlasSize = atlasColumns * atlasRows;
 const languageOrder = new Intl.Collator('ko', { numeric: true });
 
 const explorer = routes.world.element;
+const directoryView = routes.directory.element;
 const frame = byId('scene-frame');
 const scene = byId('scene');
 const houses = byId('houses');
@@ -39,10 +40,8 @@ const roomOrnament = byId('room-ornament');
 const ornamentDialog = byId('ornament-dialog');
 const menuButton = byId('menu-button');
 const menu = byId('main-menu');
-const signArea = byId('sign-area');
 const signGrid = byId('sign-grid');
 const directoryInput = byId('directory-search');
-const directoryPageSelect = byId('directory-page');
 const directoryScopes = [...document.querySelectorAll('[data-directory-scope]')];
 const directorySort = byId('directory-sort');
 const siteHeader = document.querySelector('.site-header');
@@ -62,8 +61,7 @@ let locatedHouse = null;
 let directoryScope = 'all';
 let closingDialog = false;
 let searchLimit = 8;
-let directoryPage = 0;
-let directoryPageSize = 24;
+let directoryScroll = null;
 
 function waitForRoster() {
   const retry = byId('load-retry');
@@ -306,9 +304,13 @@ function makeSign(home) {
   number.className = 'sign-number';
   number.textContent = `${numberLabel(home.id)}호${home.sample && content.contributors.length ? ' · 예시' : ''}`;
   sign.append(name, number);
-  sign.addEventListener('click', () => openHome(home, sign));
   return sign;
 }
+
+signGrid.addEventListener('click', event => {
+  const sign = event.target.closest('[data-sign-home]');
+  if (sign) openHome(homesById.get(Number(sign.dataset.signHome)), sign);
+});
 
 function renderDirectory() {
   const roster = directoryScope === 'all' ? homes : villages[directoryScope].houses;
@@ -320,60 +322,27 @@ function renderDirectory() {
   if (directorySort.value === 'name') {
     matching.sort((left, right) => languageOrder.compare(left.person, right.person) || left.id - right.id);
   }
-  const pages = Math.max(1, Math.ceil(matching.length / directoryPageSize));
-  directoryPage = Math.max(0, Math.min(pages - 1, directoryPage));
-  const start = directoryPage * directoryPageSize;
-  const page = matching.slice(start, start + directoryPageSize);
-  signGrid.replaceChildren(...page.map(makeSign));
+  const signs = document.createDocumentFragment();
+  for (const home of matching) signs.append(makeSign(home));
+  signGrid.replaceChildren(signs);
 
   const showsSample = matching.some(home => home.sample);
   byId('directory-clear').hidden = !query;
-  byId('directory-status').textContent = matching.length
-    ? `${(start + 1).toLocaleString('ko')}–${(start + page.length).toLocaleString('ko')} / ${matching.length.toLocaleString('ko')}개 팻말`
-    : '검색 결과 0개';
+  const count = matching.length.toLocaleString('ko');
+  byId('directory-status').textContent = query ? `검색 결과 ${count}개` : `후원자 팻말 ${count}개`;
   const disclosure = byId('sample-disclosure');
   disclosure.hidden = !showsSample;
   disclosure.textContent = content.contributors.length ? '일부 팻말에는 예시 이름이 표시됩니다.' : '현재 팻말은 예시 이름입니다.';
-  const empty = byId('empty-directory');
-  empty.hidden = page.length > 0;
+  byId('empty-directory').hidden = matching.length > 0;
   byId('empty-directory-message').textContent = homes.length
     ? '이 조건에 맞는 팻말이 없습니다. 검색어와 후원자 구분을 확인해 주세요.'
     : '아직 등록된 팻말이 없습니다.';
   byId('directory-reset').textContent = homes.length ? '검색 조건 지우기' : '마을 둘러보기';
-
-  const options = document.createDocumentFragment();
-  for (let number = 0; number < pages; number++) {
-    const option = document.createElement('option');
-    option.value = number;
-    option.textContent = `${number + 1} / ${pages}`;
-    options.append(option);
-  }
-  directoryPageSelect.replaceChildren(options);
-  directoryPageSelect.value = directoryPage;
-  directoryPageSelect.disabled = pages < 2;
-  byId('directory-prev').disabled = directoryPage === 0;
-  byId('directory-next').disabled = directoryPage + 1 >= pages;
-  directoryPageSelect.closest('nav').hidden = pages < 2;
 }
-
-function fitDirectory() {
-  if (currentRoute !== 'directory' || !signArea.clientHeight) return;
-  const style = getComputedStyle(signGrid);
-  const columns = Number(style.getPropertyValue('--sign-columns').trim());
-  const rowHeight = parseFloat(style.getPropertyValue('--sign-height'));
-  const gap = parseFloat(style.getPropertyValue('--sign-gap'));
-  const fit = columns * Math.max(1, Math.min(5, Math.floor((signArea.clientHeight + gap) / (rowHeight + gap))));
-  if (fit === directoryPageSize) return;
-  directoryPage = Math.floor(directoryPage * directoryPageSize / fit);
-  directoryPageSize = fit;
-  renderDirectory();
-}
-
-new ResizeObserver(fitDirectory).observe(signArea);
 
 function filterDirectory() {
-  directoryPage = 0;
   renderDirectory();
+  directoryView.scrollTop = 0;
 }
 
 onCommittedInput(directoryInput, filterDirectory);
@@ -389,15 +358,6 @@ for (const button of directoryScopes) {
   });
 }
 directorySort.addEventListener('change', filterDirectory);
-for (const [id, direction] of [['directory-prev', -1], ['directory-next', 1]]) {
-  const control = byId(id);
-  control.addEventListener('click', () => {
-    directoryPage += direction;
-    renderDirectory();
-    if (control.disabled) directoryPageSelect.focus();
-  });
-}
-directoryPageSelect.addEventListener('change', () => { directoryPage = Number(directoryPageSelect.value); renderDirectory(); });
 
 function clearDirectoryQuery() {
   directoryInput.value = '';
@@ -458,6 +418,7 @@ function routeUrl(route, village = currentVillage, home = null) {
 }
 
 function showRoute(route, moveFocus, village = currentVillage, home = null) {
+  if (currentRoute === 'directory') directoryScroll = directoryView.scrollTop;
   currentRoute = route;
   locatedHouse = home;
   if (route === 'world') {
@@ -481,9 +442,10 @@ function showRoute(route, moveFocus, village = currentVillage, home = null) {
   if (route === 'world') {
     prepareFloorPicker(villages[currentVillage].layout);
     sizeWorld();
-  } else {
-    fitDirectory();
+  } else if (directoryScroll === null) {
     renderDirectory();
+  } else {
+    directoryView.scrollTop = directoryScroll;
   }
   if (moveFocus) (onScreenHomes.get(home?.id) ?? routes[route].element).focus({ preventScroll: true });
 }
@@ -553,7 +515,8 @@ function clearSearch() {
 function openSearch(trigger) {
   closeMenu();
   if (currentRoute === 'directory') {
-    directoryInput.focus();
+    directoryView.scrollTop = 0;
+    directoryInput.focus({ preventScroll: true });
     return;
   }
   pushDialog({ type: 'search' }, trigger);
