@@ -15,6 +15,7 @@ const starterContent = {
   },
   sampleNames: false,
   contributors: [],
+  campContributors: [],
 };
 
 // Initial and final forms of a Korean consonant match the same search letter.
@@ -36,22 +37,17 @@ function readText(value, maxLength, label, optional = false) {
   return trimmed;
 }
 
-export function validateContent(candidate) {
-  if (candidate?.version !== 1 || typeof candidate.sampleNames !== 'boolean'
-    || !Array.isArray(candidate.contributors)) {
-    throw new Error('TREE of HOPE의 설정 JSON 파일을 선택해 주세요.');
-  }
-
+function validateContributors(entries, usesHouseSprites) {
   const entryIds = new Set();
   const villageSizes = { forest: 0, prayer: 0 };
-  const contributors = candidate.contributors.map(entry => {
+  return entries.map(entry => {
     const id = entry?.id;
     if (!Number.isInteger(id) || id < 1 || id > HOUSE_NUMBER_LIMIT) {
       throw new Error(`집 번호는 1부터 ${HOUSE_NUMBER_LIMIT}까지 입력해 주세요.`);
     }
     const village = entry.village ?? (id <= demoHomesPerVillage ? 'forest' : 'prayer');
     if (!VILLAGES.includes(village)) throw new Error(`${numberLabel(id)}호의 마을을 확인해 주세요.`);
-    if (++villageSizes[village] > atlasCapacity[village]) {
+    if (usesHouseSprites && ++villageSizes[village] > atlasCapacity[village]) {
       throw new Error(`한 마을에 배치할 수 있는 집은 ${atlasCapacity[village]}채까지입니다.`);
     }
     if (entryIds.has(id)) throw new Error(`${numberLabel(id)}호가 두 번 들어 있습니다.`);
@@ -67,7 +63,16 @@ export function validateContent(candidate) {
       note: readText(entry.note, 400, '집 소개', true),
       ornament,
     };
-  });
+  }).sort((left, right) => left.id - right.id);
+}
+
+export function validateContent(candidate) {
+  if (candidate?.version !== 1 || typeof candidate.sampleNames !== 'boolean'
+    || !Array.isArray(candidate.contributors)) {
+    throw new Error('TREE of HOPE의 설정 JSON 파일을 선택해 주세요.');
+  }
+  const campContributors = candidate.campContributors ?? [];
+  if (!Array.isArray(campContributors)) throw new Error('캠프 후원자 명단 형식을 확인해 주세요.');
 
   return {
     version: 1,
@@ -81,7 +86,8 @@ export function validateContent(candidate) {
       }];
     })),
     sampleNames: candidate.sampleNames,
-    contributors: contributors.sort((left, right) => left.id - right.id),
+    contributors: validateContributors(candidate.contributors, true),
+    campContributors: validateContributors(campContributors, false),
   };
 }
 
@@ -163,8 +169,8 @@ export function createHomes(content) {
   });
 }
 
-export function findHomes(homes, query) {
-  const number = query.trim().match(/^(#\s*)?(\d{1,6})\s*(호)?$/u);
+export function findHomes(homes, query, { nameOnly = false } = {}) {
+  const number = !nameOnly && query.trim().match(/^(#\s*)?(\d{1,6})\s*(호)?$/u);
   if (number) {
     const exact = homes.find(home => home.id === Number(number[2]));
     if (number[1] || number[3]) return exact ? [exact] : [];
@@ -173,7 +179,8 @@ export function findHomes(homes, query) {
   }
   const tokens = query.trim().split(/\s+/u).map(searchKey).filter(Boolean);
   if (!tokens.length) return query.trim() ? [] : homes;
-  return homes.filter(home => tokens.every(token => home.search.includes(token)
+  const field = nameOnly ? 'nameKey' : 'search';
+  return homes.filter(home => tokens.every(token => home[field].includes(token)
     || (initialsOnly.test(token) && home.initialKey.includes(token))));
 }
 

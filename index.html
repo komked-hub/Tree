@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <meta name="theme-color" content="#172125">
-  <meta name="description" content="큰 나무를 오르내리며 KOMKED와 마음을 나눈 사람들의 집을 만나보세요.">
+  <meta name="description" content="KOMKED와 함께해 주신 캠프 후원자와 정기 후원자를 만나보세요.">
   <title>TREE of HOPE | KOMKED</title>
   <link rel="stylesheet" href="style.css">
   <link rel="stylesheet" href="ornaments.css">
@@ -18,25 +18,25 @@
         aria-expanded="false" aria-label="기본 메뉴">
         <span class="menu-glyph" aria-hidden="true"><i></i><i></i><i></i></span>
       </button>
-      <a class="brand" href="./" data-route="world">
+      <a class="brand" href="?view=directory" data-route="directory">
         <small>KOMKED COMMUNITY</small>
         <strong id="brand-title">TREE of HOPE</strong>
       </a>
       <nav class="main-menu" id="main-menu" aria-label="기본 메뉴" hidden>
-        <a href="./" data-route="world"><span>마을 탐험</span><span aria-hidden="true">↗</span></a>
+        <details class="explore-menu" id="explore-menu">
+          <summary>마을 탐험 <span class="explore-status" id="explore-status">준비 중</span><span class="explore-chevron" aria-hidden="true"></span></summary>
+          <div class="village-nav" role="group" aria-label="마을 선택">
+            <button class="village-tab" type="button" data-village="forest" disabled>신비의 숲</button>
+            <button class="village-tab" type="button" data-village="prayer" disabled>기도의 마을</button>
+          </div>
+        </details>
         <a class="directory-plaque" href="?view=directory" data-route="directory">후원자 명단</a>
       </nav>
     </div>
-    <nav class="village-nav" aria-label="마을 선택">
-      <button class="village-tab" type="button" data-village="forest" aria-pressed="true">신비의 숲</button>
-      <button class="village-tab" type="button" data-village="prayer" aria-pressed="false">기도의 마을</button>
-    </nav>
-    <div class="header-tools">
-      <a class="directory-link directory-plaque" href="?view=directory" data-route="directory">후원자 명단</a>
-      <button class="search-open" id="search-open" type="button" aria-label="집 찾기" aria-keyshortcuts="/" aria-haspopup="dialog">
-        <span class="search-icon" aria-hidden="true"></span><span id="search-open-label">집 찾기</span><kbd aria-hidden="true">/</kbd>
-      </button>
-    </div>
+    <a class="directory-link directory-plaque" href="?view=directory" data-route="directory">후원자 명단</a>
+    <button class="search-open" id="search-open" type="button" aria-label="명단 검색" aria-keyshortcuts="/">
+      <span class="search-icon" aria-hidden="true"></span><span id="search-open-label">명단 검색</span><kbd aria-hidden="true">/</kbd>
+    </button>
   </header>
 
   <main id="load-view" class="load-view view" tabindex="-1">
@@ -91,16 +91,19 @@
     <div class="directory-shell">
       <header class="directory-heading">
         <div>
-          <h1 id="directory-title">후원자 명단</h1>
+          <h1 id="directory-title">정기 후원자</h1>
           <p id="directory-description">나무 팻말을 누르면 후원자의 집이 열립니다.</p>
         </div>
-        <a class="secondary-button back-link" href="./" data-route="world">마을로 돌아가기</a>
+        <nav class="directory-sections" aria-label="후원자 명단 구분">
+          <a href="?view=directory&amp;list=camp" data-route="directory" data-roster="camp">캠프 후원자</a>
+          <a href="?view=directory" data-route="directory" data-roster="regular">정기 후원자</a>
+        </nav>
       </header>
       <div class="directory-controls">
         <div class="field-search">
           <span class="search-icon" aria-hidden="true"></span>
           <input id="directory-search" type="search" lang="ko" enterkeyhint="search" autocomplete="off" spellcheck="false"
-            placeholder="이름·초성·집 번호" aria-label="후원자 이름 또는 집 번호">
+            placeholder="이름 또는 초성" aria-label="후원자 이름 또는 초성">
           <button id="directory-clear" class="clear-search" type="button" aria-label="명단 검색어 지우기" hidden>×</button>
         </div>
         <div class="directory-scope" role="group" aria-label="후원자 구분">
@@ -109,12 +112,13 @@
           <button type="button" data-directory-scope="prayer" aria-pressed="false">기관 <span></span></button>
         </div>
         <select id="directory-sort" aria-label="팻말 정렬">
-          <option value="number">집 번호순</option>
           <option value="name">이름순</option>
+          <option value="growth">성장순</option>
         </select>
       </div>
       <div class="directory-count">
         <p id="directory-status" role="status"></p>
+        <p class="growth-sequence" id="growth-sequence" hidden>새싹 → 묘목 → 나무 → 숲</p>
         <p class="sample-disclosure" id="sample-disclosure" hidden></p>
       </div>
       <div class="directory-sign-area">
@@ -146,9 +150,9 @@
     <button class="secondary-button more-results" type="button" id="more-results" hidden>결과 더 보기</button>
   </dialog>
 
-  <dialog class="dialog home-dialog" id="home-dialog" aria-labelledby="home-title" aria-describedby="home-village">
+  <dialog class="dialog home-dialog" id="home-dialog" aria-labelledby="home-title" aria-describedby="home-category">
     <header class="home-heading">
-      <p class="home-village" id="home-village"></p>
+      <p class="home-category" id="home-category"></p>
       <h2 id="home-title" tabindex="-1"></h2>
       <form method="dialog"><button class="close" type="submit" aria-label="집에서 나가기">×</button></form>
     </header>
@@ -158,10 +162,7 @@
     </div>
     <footer class="home-content">
       <p class="home-note" id="home-note"></p>
-      <div class="home-actions">
-        <form method="dialog"><button class="secondary-button" id="home-return" type="submit">마을로 돌아가기</button></form>
-        <button class="primary-button" id="home-locate" type="button" hidden>나무에서 이 집 보기</button>
-      </div>
+      <form class="home-actions" method="dialog"><button class="primary-button" id="home-return" type="submit">명단으로 돌아가기</button></form>
     </footer>
   </dialog>
 
