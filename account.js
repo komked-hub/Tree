@@ -6,22 +6,31 @@ const dialog = byId('account-dialog');
 const title = byId('account-title');
 const credentials = byId('credentials-form');
 const supporterForm = byId('supporter-form');
+const newSupporterName = supporterForm.elements.namedItem('name');
+const newSupporterAmount = supporterForm.elements.namedItem('amount');
 const feedback = byId('account-feedback');
 const password = byId('account-password');
 const setupFields = byId('account-setup-fields');
 const loginMode = byId('account-login-mode');
 const signupMode = byId('account-signup-mode');
 const credentialSubmit = byId('credentials-submit');
-const supporterSubmit = byId('supporter-submit');
 const logout = byId('account-logout');
+const save = byId('account-save');
+const saveStatus = byId('account-save-status');
+const pendingLabel = byId('account-pending');
+const discard = byId('account-discard');
+const workspace = byId('account-workspace');
 const supporterRoster = byId('supporter-roster');
 const manageMode = byId('supporter-manage-mode');
 const addMode = byId('supporter-add-mode');
 const management = byId('supporter-management');
+const drafts = new Map();
 let user = null;
 let mode = 'login';
 let adminMode = 'manage';
-let pendingDonation;
+let pendingSave;
+let saving = false;
+let loggingOut = false;
 
 async function request(path, data, { signal } = {}) {
   const response = await fetch(path, data ? {
@@ -31,13 +40,49 @@ async function request(path, data, { signal } = {}) {
     signal,
   } : { signal });
   const result = await response.json();
-  if (!response.ok) throw new Error(result.error);
+  if (!response.ok) throw Object.assign(new Error(result.error), { status: response.status });
   return result;
 }
 
 const publish = content => document.dispatchEvent(new CustomEvent('supporters-updated', { detail: content }));
-const manager = createSupporterManager({ request, publish, formatError });
+const manager = createSupporterManager({ request, drafts, changed: updateFooter, formatError });
 const currentRoster = () => new URLSearchParams(location.search).get('list') === 'camp' ? 'camp' : 'regular';
+
+function announce(message) {
+  (user?.isAdmin ? saveStatus : feedback).textContent = message;
+}
+
+function hasAddition() {
+  return !supporterForm.hidden && (newSupporterName.value !== '' ||
+    newSupporterAmount.value !== '' || newSupporterAmount.validity.badInput);
+}
+
+function pendingCount() {
+  return user?.isAdmin ? drafts.size + manager.unstaged + Number(hasAddition()) : 0;
+}
+
+function updateFooter() {
+  const count = pendingCount();
+  const blocked = saving || loggingOut || manager.busy;
+  pendingLabel.hidden = !count;
+  const text = count ? `저장 대기 ${count.toLocaleString('ko')}건` : '';
+  if (pendingLabel.textContent !== text) pendingLabel.textContent = text;
+  save.hidden = !user?.isAdmin;
+  save.disabled = !count || blocked;
+  logout.disabled = blocked;
+}
+
+function captureAddition(report = true) {
+  if (!hasAddition()) return true;
+  const value = newSupporterName.value.trim().normalize('NFC');
+  newSupporterName.setCustomValidity(value ? '' : '후원자 이름을 입력해 주세요.');
+  if (!(report ? supporterForm.reportValidity() : supporterForm.checkValidity())) return false;
+  const draft = Object.fromEntries(new FormData(supporterForm));
+  drafts.set(`add:${crypto.randomUUID()}`, { ...draft, action: 'add', name: value, amount: Number(draft.amount) });
+  newSupporterName.value = '';
+  newSupporterAmount.value = '';
+  return true;
+}
 
 function setMode(next) {
   mode = next;
@@ -77,10 +122,11 @@ function renderAccount() {
   } else {
     setMode('login');
   }
+  updateFooter();
 }
 
 function formatError(error) {
-  return error instanceof SyntaxError || error instanceof TypeError || !error.message
+  return error instanceof SyntaxError || error instanceof TypeError || error.name === 'TimeoutError' || !error.message
     ? '서비스에 연결할 수 없습니다. 잠시 뒤 다시 시도해 주세요.'
     : error.message;
 }
@@ -118,16 +164,27 @@ async function loadSession() {
 loadSession();
 opener.addEventListener('click', () => {
   feedback.textContent = '';
+  if (!saving) saveStatus.textContent = '';
   openAccountPanel({ openDialog: true });
 });
 dialog.addEventListener('close', () => {
   credentials.reset();
+  if (user?.isAdmin && !saving) {
+    manager.capture(false);
+    captureAddition(false);
+  }
+  discard.hidden = true;
   manager.close();
   if (!user) setMode('login');
   opener.focus({ preventScroll: true });
 });
 window.addEventListener('popstate', () => {
   if (dialog.open) dialog.close();
+});
+window.addEventListener('beforeunload', event => {
+  if (!pendingCount()) return;
+  event.preventDefault();
+  event.returnValue = '';
 });
 
 for (const [button, next] of [[loginMode, 'login'], [signupMode, 'signup']]) {
@@ -141,9 +198,10 @@ for (const [button, next] of [[loginMode, 'login'], [signupMode, 'signup']]) {
 
 for (const [button, next] of [[manageMode, 'manage'], [addMode, 'add']]) {
   button.addEventListener('click', () => {
-    if (!user?.isAdmin || manager.busy || supporterSubmit.disabled || next === adminMode) return;
+    if (!user?.isAdmin || manager.busy || saving || next === adminMode) return;
+    if (!manager.capture() || !captureAddition()) return;
     adminMode = next;
-    feedback.textContent = '';
+    announce('');
     renderAccount();
     if (next === 'manage') manager.open(supporterRoster.value);
     else {
@@ -174,8 +232,8 @@ credentials.addEventListener('submit', async event => {
     user = result.user;
     credentials.reset();
     openAccountPanel();
-    feedback.textContent = completedMode === 'signup' ? '회원가입이 완료되었습니다.'
-      : completedMode === 'setup' ? '관리자 계정 설정을 완료했습니다.' : '로그인했습니다.';
+    announce(completedMode === 'signup' ? '회원가입이 완료되었습니다.'
+      : completedMode === 'setup' ? '관리자 계정 설정을 완료했습니다.' : '로그인했습니다.');
   } catch (error) {
     feedback.textContent = formatError(error);
   } finally {
@@ -183,46 +241,84 @@ credentials.addEventListener('submit', async event => {
   }
 });
 
-logout.addEventListener('click', async () => {
-  if (logout.disabled || supporterSubmit.disabled || manager.busy) return;
-  logout.disabled = true;
+async function logOut() {
+  if (saving || loggingOut || manager.busy) return;
+  loggingOut = true;
+  updateFooter();
   try {
     user = (await request('./api/account', { action: 'logout' })).user;
+    drafts.clear();
+    pendingSave = undefined;
     manager.close();
     supporterForm.reset();
-    pendingDonation = undefined;
+    newSupporterName.setCustomValidity('');
+    saveStatus.textContent = '';
+    discard.hidden = true;
     renderAccount();
-    feedback.textContent = '로그아웃했습니다.';
+    announce('로그아웃했습니다.');
     focusPanel();
   } catch (error) {
-    feedback.textContent = formatError(error);
+    announce(formatError(error));
   } finally {
-    logout.disabled = false;
+    loggingOut = false;
+    updateFooter();
   }
+}
+
+logout.addEventListener('click', () => {
+  if (pendingCount()) {
+    discard.hidden = false;
+    byId('account-stay').focus();
+  } else logOut();
+});
+byId('account-stay').addEventListener('click', () => {
+  discard.hidden = true;
+  logout.focus();
+});
+byId('account-discard-logout').addEventListener('click', logOut);
+
+supporterForm.addEventListener('input', () => {
+  newSupporterName.setCustomValidity('');
+  updateFooter();
+});
+supporterForm.addEventListener('submit', event => {
+  event.preventDefault();
+  if (saving || loggingOut || !user?.isAdmin || !captureAddition()) return;
+  announce('후원자를 저장 대기 목록에 담았습니다.');
+  updateFooter();
+  focusPanel();
 });
 
-supporterForm.addEventListener('submit', async event => {
-  event.preventDefault();
-  if (supporterSubmit.disabled || logout.disabled || !user?.isAdmin) return;
-  const entry = Object.fromEntries(new FormData(supporterForm));
-  entry.amount = Number(entry.amount);
-  const fields = JSON.stringify(entry);
-  if (!pendingDonation || pendingDonation.fields !== fields) {
-    pendingDonation = { fields, requestId: crypto.randomUUID() };
+save.addEventListener('click', async () => {
+  if (save.disabled || !user?.isAdmin || !manager.capture() || !captureAddition()) return;
+  if (!drafts.size) {
+    updateFooter();
+    return;
   }
-  supporterSubmit.disabled = true;
-  feedback.textContent = '저장 중입니다…';
+  const changes = [...drafts.values()];
+  const fields = JSON.stringify(changes);
+  if (pendingSave?.fields !== fields) pendingSave = { fields, requestId: crypto.randomUUID() };
+  saving = true;
+  discard.hidden = true;
+  workspace.inert = true;
+  updateFooter();
+  announce('변경 사항을 저장하고 있습니다…');
   try {
-    const { content } = await request('./api/supporters', { ...entry, requestId: pendingDonation.requestId });
+    const { content, savedCount } = await request('./api/supporters', {
+      action: 'batch', changes, requestId: pendingSave.requestId,
+    }, { signal: AbortSignal.timeout(30_000) });
+    drafts.clear();
+    pendingSave = undefined;
     publish(content);
-    supporterForm.elements.namedItem('name').value = '';
-    supporterForm.elements.namedItem('amount').value = '';
-    pendingDonation = undefined;
-    feedback.textContent = `${entry.name} 님을 명단에 저장했습니다.`;
-    focusPanel();
+    manager.refresh();
+    announce(`${savedCount.toLocaleString('ko')}건을 저장했습니다.`);
   } catch (error) {
-    feedback.textContent = formatError(error);
+    if (error.status === 409) manager.refresh();
+    announce(formatError(error));
   } finally {
-    supporterSubmit.disabled = false;
+    saving = false;
+    workspace.inert = false;
+    updateFooter();
+    if (dialog.open) saveStatus.focus({ preventScroll: true });
   }
 });

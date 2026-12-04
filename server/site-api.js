@@ -1,7 +1,7 @@
 import { createHash, createHmac, randomBytes, scrypt, timingSafeEqual } from 'node:crypto';
 import { promisify } from 'node:util';
 import { RequestError } from './request-error.js';
-import { createDirectory, donorOperation } from './supporter-directory.js';
+import { createDirectory, donorRequest } from './supporter-directory.js';
 
 const deriveKey = promisify(scrypt);
 const passwordOptions = { N: 32768, r: 8, p: 1, maxmem: 64 * 1024 * 1024 };
@@ -29,14 +29,17 @@ function handle(handler) {
   };
 }
 
-async function readPost(request) {
+async function readPost(request, maxBytes = 4096) {
   if (request.method !== 'POST') throw new RequestError(405, '지원하지 않는 요청입니다.');
   if (request.headers.get('Origin') !== new URL(request.url).origin ||
     request.headers.get('Content-Type')?.split(';')[0] !== 'application/json') {
     throw new RequestError(403, '이 사이트에서 다시 시도해 주세요.');
   }
+  if (Number(request.headers.get('Content-Length')) > maxBytes) {
+    throw new RequestError(413, '한 번에 저장할 내용이 너무 많습니다.');
+  }
   const raw = await request.text();
-  if (raw.length > 4096) throw new RequestError(413, '입력 내용이 너무 깁니다.');
+  if (Buffer.byteLength(raw) > maxBytes) throw new RequestError(413, '한 번에 저장할 내용이 너무 많습니다.');
   try {
     const value = JSON.parse(raw);
     if (!value || typeof value !== 'object' || Array.isArray(value)) throw new Error();
@@ -181,16 +184,16 @@ export function createSiteApi({ store, base, seed, campAmounts, secret, setupHas
       const { content, updates } = directory.snapshot(directory.readState(stored?.value));
       return json({ ...content, updates });
     }
-    const body = await readPost(request);
     requireAdmin(request);
-    const operation = donorOperation(body);
+    const mutation = donorRequest(await readPost(request, 3_000_000));
     for (let attempt = 0; attempt < 6; attempt++) {
       const stored = await store.read(rosterKey);
       const current = directory.readState(stored?.value);
-      const next = directory.mutate(current, operation);
-      if (next === current) return json(directory.snapshot(current));
+      const next = directory.mutate(current, mutation);
+      const response = () => ({ ...directory.snapshot(next), savedCount: mutation.operations.length });
+      if (next === current) return json(response());
       if (await store.write(rosterKey, next, stored?.version ?? null)) {
-        return json(directory.snapshot(next), operation.action === 'add' ? 201 : 200);
+        return json(response(), mutation.created ? 201 : 200);
       }
     }
     throw new RequestError(409, '다른 변경이 저장 중입니다. 다시 시도해 주세요.');

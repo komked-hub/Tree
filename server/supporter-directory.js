@@ -52,15 +52,12 @@ function operationKey({ action, roster, id, version, village, name, amount }) {
   return digest([action, roster, id, version, village, name, amount]);
 }
 
-export function donorOperation(body) {
-  const { action = 'add', requestId } = body;
-  if (typeof requestId !== 'string' || !requestIdPattern.test(requestId)) {
-    throw new RequestError(400, '입력 내용을 확인하고 다시 시도해 주세요.');
-  }
+function donorOperation(body) {
+  const { action = 'add' } = body;
   const roster = rosterName(body.roster);
   if (action === 'add') {
     if (!VILLAGES.includes(body.village)) throw new RequestError(400, '후원자 구분을 선택해 주세요.');
-    return { action, roster, requestId, village: body.village, name: supporterName(body.name), amount: donationAmount(body.amount) };
+    return { action, roster, village: body.village, name: supporterName(body.name), amount: donationAmount(body.amount) };
   }
   const { id, version } = body;
   if (!['edit', 'delete'].includes(action) ||
@@ -68,9 +65,28 @@ export function donorOperation(body) {
     typeof version !== 'string' || !/^[a-f0-9]{64}$/u.test(version)) {
     throw new RequestError(400, '수정하거나 삭제할 후원자를 다시 선택해 주세요.');
   }
-  const target = { action, roster, requestId, id, version };
+  const target = { action, roster, id, version };
   if (action === 'delete') return target;
   return { ...target, name: supporterName(body.name), amount: body.amount == null ? null : donationAmount(body.amount) };
+}
+
+export function donorRequest(body) {
+  const { requestId } = body;
+  if (typeof requestId !== 'string' || !requestIdPattern.test(requestId)) {
+    throw new RequestError(400, '입력 내용을 확인하고 다시 시도해 주세요.');
+  }
+  if (body.action !== 'batch') {
+    const operation = donorOperation(body);
+    return { requestId, operations: [operation], key: operationKey(operation), created: operation.action === 'add' };
+  }
+  if (!Array.isArray(body.changes) || !body.changes.length ||
+    body.changes.some(row => !row || typeof row !== 'object' || Array.isArray(row))) {
+    throw new RequestError(400, '저장할 변경 사항을 확인해 주세요.');
+  }
+  const operations = body.changes.map(donorOperation);
+  const records = operations.filter(row => row.action !== 'add').map(row => `${row.roster}:${row.id}`);
+  if (new Set(records).size !== records.length) throw new RequestError(400, '같은 후원자의 변경 사항이 두 번 들어 있습니다.');
+  return { requestId, operations, key: digest(['batch', operations.map(operationKey)]), created: false };
 }
 
 export function createDirectory({ base, seed, campAmounts = {} }) {
@@ -134,56 +150,66 @@ export function createDirectory({ base, seed, campAmounts = {} }) {
     const homes = createHomes({ ...published, contributors: [...records.values()], sampleNames: false });
     const results = findHomes(homes, query, { nameOnly: true }).sort((a, b) =>
       VILLAGES.indexOf(a.village) - VILLAGES.indexOf(b.village) || usernameOrder.compare(a.person, b.person) || a.id - b.id);
-    const pages = Math.max(1, Math.ceil(results.length / pageSize));
+    const all = params.get('all') === '1';
+    const pages = all ? 1 : Math.max(1, Math.ceil(results.length / pageSize));
     const page = Math.min(pages, Math.max(1, Number.parseInt(params.get('page'), 10) || 1));
     return {
       page, pages, total: results.length,
-      results: results.slice((page - 1) * pageSize, page * pageSize).map(({ id }) => {
+      results: (all ? results : results.slice((page - 1) * pageSize, page * pageSize)).map(({ id }) => {
         const record = records.get(id);
         return { id, name: record.name, village: record.village, amount: record.amount, version: recordVersion(record) };
       }),
     };
   }
 
-  function mutate(state, operation) {
-    const { action, roster, requestId, version } = operation;
-    const key = operationKey(operation);
+  function mutate(state, { requestId, operations, key }) {
     if (Object.hasOwn(state.requests, requestId)) {
       if (state.requests[requestId] !== key) throw new RequestError(409, '이전 요청이 이미 처리되었습니다. 명단을 확인해 주세요.');
       return state;
     }
 
-    const records = activeRecords(roster, state);
-    const anonymous = roster === 'camp' && [...records.values()].find(record => isCampAnonymous(roster, record));
-    let record;
-    let id = operation.id;
+    const records = { camp: activeRecords('camp', state), regular: activeRecords('regular', state) };
+    const changes = { camp: { ...state.changes.camp }, regular: { ...state.changes.regular } };
     let nextId = state.nextId;
-    if (action === 'add') {
+
+    function setRecord(roster, id, record) {
+      changes[roster][id] = record;
+      if (record) records[roster].set(id, record);
+      else records[roster].delete(id);
+    }
+
+    for (const { action, roster, id, version, name, amount } of operations) {
+      if (action === 'add') continue;
+      const previous = records[roster].get(id);
+      if (!previous || recordVersion(previous) !== version) {
+        throw new RequestError(409, `${roster === 'camp' ? '캠프' : '정기'} 명단의 ${id}번 기록이 변경되었습니다. 최신 항목을 다시 열어 주세요.`);
+      }
+      setRecord(roster, id, action === 'delete' ? null : amountFor({ ...previous, name }, amount));
+    }
+
+    const anonymousRecords = [...records.camp.values()].filter(record => isCampAnonymous('camp', record));
+    if (anonymousRecords.length > 1) throw new RequestError(409, '캠프 명단에 있는 무명 후원자 항목에서 금액을 수정해 주세요.');
+    let anonymous = anonymousRecords[0];
+    for (const operation of operations) {
+      const { action, roster, name, village, amount } = operation;
+      if (action !== 'add') continue;
       if (isCampAnonymous(roster, operation) && anonymous) {
         if (anonymous.amount == null) throw new RequestError(409, '기존 무명 후원자의 금액부터 입력해 주세요.');
-        id = anonymous.id;
-        const total = anonymous.amount + operation.amount;
+        const total = anonymous.amount + amount;
         if (!Number.isSafeInteger(total)) throw new RequestError(409, '합산 금액이 저장 범위를 넘었습니다.');
-        record = amountFor(anonymous, total);
+        anonymous = amountFor(anonymous, total);
+        setRecord(roster, anonymous.id, anonymous);
       } else {
-        while (records.has(nextId) || Object.hasOwn(state.changes[roster], nextId)) nextId++;
+        while (records[roster].has(nextId) || Object.hasOwn(changes[roster], nextId)) nextId++;
         if (nextId > HOUSE_NUMBER_LIMIT) throw new RequestError(409, '명단에 더 추가할 수 없습니다.');
-        id = nextId++;
-        record = amountFor({ id, name: operation.name, village: operation.village, note: '' }, operation.amount);
-      }
-    } else {
-      const previous = records.get(id);
-      if (!previous || recordVersion(previous) !== version) {
-        throw new RequestError(409, '명단이 변경되었습니다. 최신 항목을 다시 열어 주세요.');
-      }
-      record = action === 'delete' ? null : amountFor({ ...previous, name: operation.name }, operation.amount);
-      if (record && isCampAnonymous(roster, record) && anonymous && anonymous.id !== id) {
-        throw new RequestError(409, '캠프 명단에 있는 무명 후원자 항목에서 금액을 수정해 주세요.');
+        const id = nextId++;
+        const record = amountFor({ id, name, village, note: '' }, amount);
+        setRecord(roster, id, record);
+        if (isCampAnonymous(roster, record)) anonymous = record;
       }
     }
     return {
-      schema: 2, nextId,
-      changes: { ...state.changes, [roster]: { ...state.changes[roster], [id]: record } },
+      schema: 2, nextId, changes,
       requests: { ...state.requests, [requestId]: key },
     };
   }

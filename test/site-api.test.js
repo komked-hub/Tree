@@ -41,8 +41,8 @@ function request(data, cookie, postOrigin = origin, path = '/api/test') {
   } : { headers });
 }
 
-async function search(api, cookie, roster, q = '') {
-  const response = await api.manageSupporters(request(null, cookie, origin, `/api/manage-supporters?${new URLSearchParams({ roster, q })}`));
+async function search(api, cookie, roster, q = '', all = false) {
+  const response = await api.manageSupporters(request(null, cookie, origin, `/api/manage-supporters?${new URLSearchParams({ roster, q, all: all ? '1' : '0' })}`));
   assert.equal(response.status, 200);
   assert.match(response.headers.get('Cache-Control'), /no-store/);
   return (await response.json()).results;
@@ -179,4 +179,61 @@ test('Existing private ledger entries migrate without duplicates, and new anonym
   assert.notEqual(replacement.id, changed.id);
   assert.equal(replacement.amount, 50000);
   assert.equal((await search(api, cookie, 'camp', oldAddition.name)).length, 1);
+});
+
+test('A batch is atomic across rosters and retries cannot duplicate additions', async () => {
+  const base = {
+    ...site,
+    contributors: [{ id: 1, village: 'forest', name: '정기 원본' }],
+    campContributors: [{ id: 2, village: 'prayer', name: '캠프 원본' }],
+  };
+  const api = fixture({ base, campAmounts: { 2: 60000 } });
+  const cookie = getCookie(await api.account(request(setup)));
+  const [regular] = await search(api, cookie, 'regular', '정기');
+  const [camp] = await search(api, cookie, 'camp', '캠프');
+  const editRegular = { action: 'edit', roster: 'regular', id: 1, version: regular.version, name: '정기 변경' };
+  const editCamp = { action: 'edit', roster: 'camp', id: 2, version: camp.version, name: '캠프 변경', amount: 500000 };
+  const add = { ...donation, action: 'add' };
+  const failing = { action: 'batch', requestId: randomUUID(), changes: [
+    editRegular, { ...editCamp, version: '0'.repeat(64) }, add,
+  ] };
+  assert.equal((await api.supporters(request(failing, cookie))).status, 409);
+  assert.equal((await search(api, cookie, 'regular', '정기 원본')).length, 1);
+  assert.equal((await search(api, cookie, 'camp', donation.name)).length, 0);
+  const batch = { action: 'batch', requestId: randomUUID(), changes: [editRegular, editCamp, add] };
+  assert.equal((await api.supporters(request(batch))).status, 403);
+  const saved = await api.supporters(request(batch, cookie));
+  assert.equal(saved.status, 200);
+  const { content, savedCount } = await saved.json();
+  assert.equal(savedCount, 3);
+  assert.equal(content.contributors[0].name, '정기 변경');
+  assert.deepEqual(content.campContributors.find(row => row.id === 2), {
+    id: 2, village: 'prayer', name: '캠프 변경', note: '', ornament: 'sapling',
+  });
+  assert.equal((await api.supporters(request(batch, cookie))).status, 200);
+  assert.equal((await search(api, cookie, 'camp', donation.name)).length, 1);
+  assert.equal((await api.supporters(request({ ...batch, changes: [editRegular] }, cookie))).status, 409);
+  assert.equal((await api.supporters(request({
+    ...batch, requestId: randomUUID(), changes: [editRegular, editRegular],
+  }, cookie))).status, 400);
+});
+
+test('The scrollable administrator list and a batch can cover both complete rosters', async () => {
+  const createRows = (label, count) => Array.from({ length: count }, (_, index) => ({
+    id: index + 1, village: 'forest', name: `${label} ${index + 1}`,
+  }));
+  const api = fixture({ base: {
+    ...site, contributors: createRows('정기', 856), campContributors: createRows('캠프', 215),
+  } });
+  const cookie = getCookie(await api.account(request(setup)));
+  const regular = await search(api, cookie, 'regular', '', true);
+  const camp = await search(api, cookie, 'camp', '', true);
+  assert.equal(regular.length, 856);
+  assert.equal(camp.length, 215);
+  assert.equal((await search(api, cookie, 'regular')).length, 10);
+  const changes = [['regular', regular], ['camp', camp]].flatMap(([roster, rows]) =>
+    rows.map(({ id, version, name }) => ({ action: 'edit', roster, id, version, name: name + ' 수정', amount: 100000 })));
+  const saved = await api.supporters(request({ action: 'batch', requestId: randomUUID(), changes }, cookie));
+  assert.equal(saved.status, 200);
+  assert.equal((await saved.json()).savedCount, 1071);
 });

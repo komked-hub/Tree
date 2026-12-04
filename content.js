@@ -144,6 +144,10 @@ function initialKey(value) {
   return searchKey(value.normalize('NFC').replace(/[가-힣]/gu, letter => initials[Math.floor((letter.charCodeAt(0) - 0xac00) / 588)]));
 }
 
+export function indexSupporterName(name) {
+  return { nameKey: searchKey(name), initialKey: initialKey(name) };
+}
+
 export function createHomes(content) {
   const contributors = new Map(content.contributors.map(entry => [entry.id, entry]));
   return VILLAGES.flatMap((village, index) => {
@@ -161,8 +165,7 @@ export function createHomes(content) {
       const title = sample ? `${name}의 집 ${number}` : name;
       return {
         id, position, village, person: name, title, sample, note, ornament,
-        nameKey: searchKey(name),
-        initialKey: initialKey(name),
+        ...indexSupporterName(name),
         search: searchKey(`${title} ${content.villages[village].title} ${number}호`),
       };
     });
