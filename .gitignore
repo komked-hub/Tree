@@ -1,1 +1,7 @@
 /site-content.local.json
+/.env*
+/.vercel/
+/admin-seed.local.json
+/admin-setup.local.txt
+/dist/
+/node_modules/

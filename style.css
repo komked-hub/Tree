@@ -137,6 +137,7 @@ button:focus-visible, a:focus-visible, input:focus-visible, select:focus-visible
 .main-menu a:is(:hover, :focus-visible) { background: #344039; color: #ffd79b; }
 .main-menu a:focus-visible { outline-offset: -2px; }
 .main-menu a span { flex: 0 0 auto; color: var(--gold); }
+.header-tools { position: relative; display: flex; align-items: center; gap: 8px; }
 .search-open, .primary-button, .secondary-button {
   display: inline-flex;
   min-height: var(--hit);
@@ -153,7 +154,11 @@ button:focus-visible, a:focus-visible, input:focus-visible, select:focus-visible
   white-space: nowrap;
 }
 .search-open:hover, .secondary-button:not(:disabled):hover { border-color: var(--gold); color: #ffe1a8; }
-.search-open { justify-self: end; }
+.account-open {
+  border-color: #a98d63;
+  color: #ffe1ad;
+  font-weight: 720;
+}
 .primary-button {
   border-color: #e7b877;
   background: #e7b877;
@@ -171,7 +176,8 @@ button:focus-visible, a:focus-visible, input:focus-visible, select:focus-visible
 @media (hover: none), (max-width: 760px) {
   .search-open kbd { display: none; }
 }
-.search-open:not(:disabled):active, .primary-button:not(:disabled):active, .secondary-button:not(:disabled):active {
+.search-open:not(:disabled):active,
+.primary-button:not(:disabled):active, .secondary-button:not(:disabled):active {
   filter: brightness(.92);
 }
 button:disabled { opacity: .49; }
@@ -692,6 +698,34 @@ button:disabled { opacity: .49; }
   line-height: 1;
 }
 .close:hover { color: var(--gold); }
+.account-dialog { width: min(100% - 28px, 450px); }
+.account-dialog h2 { margin-bottom: 17px; }
+.account-modes, .account-fields {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+}
+.account-modes { margin-bottom: 16px; }
+.account-modes [aria-pressed="true"] {
+  border-color: #e7b877;
+  background: #e7b877;
+  color: #302615;
+}
+.account-form { display: grid; gap: 13px; }
+.account-form label { display: grid; min-width: 0; gap: 6px; font-size: 14px; font-weight: 650; }
+.account-form input, .account-form select {
+  width: 100%;
+  min-height: var(--hit);
+  padding: 8px 10px;
+  border: 1px solid #788576;
+  border-radius: 0;
+  background: #172426;
+  color: var(--text);
+  font-size: 16px;
+}
+.account-form p, .account-dialog .account-feedback { font-size: 14px; }
+#account-identity, #supporter-form { margin-bottom: 16px; }
+.account-dialog .account-feedback:not(:empty) { margin-top: 14px; color: #ffdb9f; }
 .search-dialog .field-search { margin: 17px 0 9px; }
 .result-count { min-height: 21px; color: #e9d4ae; font-size: 13px; }
 .result-count:empty { min-height: 0; }
@@ -825,8 +859,15 @@ button:disabled { opacity: .49; }
   .house { width: max(28px, min(12.95cqw, 21.1cqh)); }
   .home-actions button { width: 100%; padding-inline: 6px; font-size: 13px; }
 }
-@media (max-width: 350px) {
+@media (max-width: 360px) {
   .brand strong { font-size: 14px; letter-spacing: .02em; }
+}
+@media (max-width: 420px) {
+  .header-tools { gap: 6px; }
+  .header-tools .search-open { width: var(--hit); padding-inline: 0; }
+  .header-tools .search-open .search-icon { display: inline-block; }
+  .header-tools #search-open-label { display: none; }
+  .account-open { padding-inline: 8px; }
 }
 @media (max-height: 540px) and (min-width: 761px) {
   :root { --header: calc(57px + env(safe-area-inset-top, 0px)); }

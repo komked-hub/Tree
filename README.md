@@ -12,6 +12,12 @@ The directory displays named plaques in a continuous scrolling grid, with search
 
 Open `http://127.0.0.1:4173/settings.local.html` to edit site wording and house records. The loopback editor saves a draft in the current browser and can export it as JSON. Provide the approved roster as `site-content.local.json` for loopback preview. To publish the roster, copy that file to `site-content.json` in the deployment bundle. The published roster sets `sampleNames` to `false`.
 
+## Accounts
+
+The directory preview runs without a backend. To exercise accounts and supporter registration, run the Vercel functions with a private Blob store and configure `BLOB_READ_WRITE_TOKEN`, `TREE_SESSION_SECRET`, `TREE_ADMIN_SETUP_HASH`, and `TREE_DONOR_SEED` as environment variables. The seed holds private donation data. The first login to the reserved `komked` account uses a one-time setup code and sets a new password. Only the administrator can register a supporter.
+
+Run `pnpm install` and `pnpm test` to check the API. The production build stages public files in `dist/`.
+
 ## Art
 
 `art/` holds the editable PXL sources. The name plaques are defined in `art/signs.px.js`, the individually addressable house sprites in `art/houses.px.js`, and many of the ornament layers in `art/ornaments.px.js`.

@@ -9,6 +9,7 @@
   <link rel="stylesheet" href="style.css">
   <link rel="stylesheet" href="ornaments.css">
   <script type="module" src="app.js"></script>
+  <script type="module" src="account.js"></script>
 </head>
 <body>
   <a href="#load-view" class="skip-link" id="skip-content">본문으로 건너뛰기</a>
@@ -30,9 +31,13 @@
         <a href="https://pf.kakao.com/_MSaUxb">카카오톡 문의 <span aria-hidden="true">↗</span></a>
       </nav>
     </div>
-    <button class="search-open" id="search-open" type="button" aria-label="명단 검색" aria-keyshortcuts="/">
-      <span class="search-icon" aria-hidden="true"></span><span id="search-open-label">명단 검색</span><kbd aria-hidden="true">/</kbd>
-    </button>
+    <div class="header-tools">
+      <button class="search-open" id="search-open" type="button" aria-label="명단 검색" aria-keyshortcuts="/">
+        <span class="search-icon" aria-hidden="true"></span><span id="search-open-label">명단 검색</span><kbd aria-hidden="true">/</kbd>
+      </button>
+      <button class="secondary-button account-open" id="account-open" type="button"
+        aria-haspopup="dialog" aria-controls="account-dialog">로그인</button>
+    </div>
   </header>
 
   <main id="load-view" class="load-view view" tabindex="-1">
@@ -126,6 +131,69 @@
       </div>
     </div>
   </main>
+
+  <dialog class="dialog account-dialog" id="account-dialog" aria-labelledby="account-title">
+    <form method="dialog"><button class="close" type="submit" aria-label="계정 창 닫기">×</button></form>
+    <h2 id="account-title">로그인</h2>
+    <div id="account-guest">
+      <div class="account-modes" role="group" aria-label="계정 작업">
+        <button class="secondary-button" id="account-login-mode" type="button" aria-pressed="true">로그인</button>
+        <button class="secondary-button" id="account-signup-mode" type="button" aria-pressed="false">회원가입</button>
+      </div>
+      <form class="account-form" id="credentials-form">
+        <label>아이디
+          <input id="account-username" name="username" maxlength="30" autocomplete="username"
+            autocapitalize="none" spellcheck="false" required>
+        </label>
+        <label>비밀번호
+          <input id="account-password" name="password" type="password" maxlength="128"
+            autocomplete="current-password" required>
+        </label>
+        <div class="account-form" id="account-setup-fields" hidden>
+          <label>일회용 관리자 설정 코드
+            <input id="account-code" name="code" maxlength="32" autocomplete="off"
+              autocapitalize="none" spellcheck="false" disabled>
+          </label>
+          <label>새 비밀번호
+            <input id="account-new-password" name="newPassword" type="password"
+              autocomplete="new-password" minlength="12" maxlength="128" disabled>
+          </label>
+        </div>
+        <p id="account-password-hint" hidden>비밀번호를 12자 이상으로 정해 주세요.</p>
+        <button class="primary-button" id="credentials-submit" type="submit">로그인</button>
+      </form>
+    </div>
+    <div id="account-member" hidden>
+      <p id="account-identity"></p>
+      <form class="account-form" id="supporter-form" hidden>
+        <div class="account-fields">
+          <label>후원자 명단
+            <select name="roster" id="supporter-roster" required>
+              <option value="camp">캠프 후원자</option>
+              <option value="regular">정기 후원자</option>
+            </select>
+          </label>
+          <label>후원자 구분
+            <select name="village" required>
+              <option value="forest">개인</option>
+              <option value="prayer">기관</option>
+            </select>
+          </label>
+        </div>
+        <label>후원자 이름
+          <input name="name" id="supporter-name" maxlength="60" required>
+        </label>
+        <label>후원 금액 (원)
+          <input name="amount" type="number" inputmode="numeric" min="0" max="1000000000000"
+            step="1" aria-describedby="supporter-privacy" required>
+        </label>
+        <p id="supporter-privacy">후원 금액은 관리자만 입력하며, 팻말에는 이름과 성장 장식이 표시됩니다.</p>
+        <button class="primary-button" id="supporter-submit" type="submit">후원자 추가</button>
+      </form>
+      <button class="secondary-button" id="account-logout" type="button">로그아웃</button>
+    </div>
+    <p class="account-feedback" id="account-feedback" role="status"></p>
+  </dialog>
 
   <dialog class="dialog search-dialog" id="search-dialog" aria-labelledby="search-title">
     <form method="dialog"><button class="close" type="submit" aria-label="검색 닫기">×</button></form>

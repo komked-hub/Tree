@@ -2,5 +2,10 @@
 /assets/forest.jpeg
 /assets/prayer.jpeg
 /site-content.local.json
+/admin-seed.local.json
+/admin-setup.local.txt
+/.env*
+/dist/
+/node_modules/
 /settings.local.*
 /*.md

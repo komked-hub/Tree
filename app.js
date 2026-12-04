@@ -92,20 +92,43 @@ function waitForRoster() {
   });
 }
 
-const published = await waitForRoster();
+async function loadSupporterUpdates() {
+  try {
+    const response = await fetch('./api/supporters', { signal: AbortSignal.timeout(2500) });
+    if (response.ok) return (await response.json()).updates;
+  } catch {
+    // A temporary account service outage leaves the published directory available.
+  }
+}
+
+const [published, updates] = await Promise.all([waitForRoster(), loadSupporterUpdates()]);
 const content = loadDraft(published.revision) ?? published;
-const homes = createHomes(content);
 const directoryRosters = {
-  regular: { label: '정기 후원자', detailLabel: '정기후원자', homes },
-  camp: {
-    label: '캠프 후원자',
-    detailLabel: '캠프후원자',
-    homes: createHomes({ ...content, contributors: content.campContributors, sampleNames: false }),
-  },
+  regular: { label: '정기 후원자', detailLabel: '정기후원자' },
+  camp: { label: '캠프 후원자', detailLabel: '캠프후원자' },
 };
-const homesByRoster = Object.fromEntries(Object.entries(directoryRosters).map(([key, roster]) => [
-  key, new Map(roster.homes.map(home => [home.id, home])),
-]));
+const homesByRoster = {};
+
+function updateDirectoryHomes(changes) {
+  for (const [key, roster] of Object.entries(directoryRosters)) {
+    const base = key === 'camp' ? content.campContributors : content.contributors;
+    const records = new Map(base.map(entry => [entry.id, entry]));
+    for (const entry of changes?.[key] ?? []) records.set(entry.id, entry);
+    roster.homes = createHomes({
+      ...content,
+      contributors: [...records.values()].sort((first, second) => first.id - second.id),
+      sampleNames: key === 'regular' && content.sampleNames,
+    });
+    homesByRoster[key] = new Map(roster.homes.map(home => [home.id, home]));
+  }
+}
+
+updateDirectoryHomes(updates);
+const homes = directoryRosters.regular.homes;
+document.addEventListener('supporters-updated', event => {
+  updateDirectoryHomes(event.detail);
+  if (currentRoute === 'directory') renderDirectory();
+});
 const villages = Object.fromEntries(VILLAGES.map(village => {
   const villageHomes = homes.filter(home => home.village === village);
   return [village, { houses: villageHomes, layout: createLayout(villageHomes.length) }];
@@ -679,7 +702,7 @@ searchOpen.addEventListener('click', () => openSearch(searchOpen));
 directoryInput.addEventListener('keydown', event => openFirstResult(event, signGrid));
 document.addEventListener('keydown', event => {
   if (event.key !== '/' || event.altKey || event.ctrlKey || event.metaKey || event.isComposing
-    || openDialogs.length || event.target.closest?.('input, textarea, select, [contenteditable]')) return;
+    || document.querySelector('dialog[open]') || event.target.closest?.('input, textarea, select, [contenteditable]')) return;
   event.preventDefault();
   const focused = document.activeElement;
   openSearch(focused && focused !== document.body ? focused : searchOpen);

@@ -1,0 +1,12 @@
+{
+  "name": "tree-of-hope",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "build": "node scripts/build.js",
+    "test": "node --test"
+  },
+  "dependencies": {
+    "@vercel/blob": "2.9.0"
+  }
+}
