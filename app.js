@@ -43,8 +43,6 @@ const roomOrnament = byId('room-ornament');
 const ornamentDialog = byId('ornament-dialog');
 const menuButton = byId('menu-button');
 const menu = byId('main-menu');
-const exploreMenu = byId('explore-menu');
-const villageButtons = [...exploreMenu.querySelectorAll('[data-village]')];
 const signGrid = byId('sign-grid');
 const directoryInput = byId('directory-search');
 const directoryScopes = [...document.querySelectorAll('[data-directory-scope]')];
@@ -98,9 +96,10 @@ const published = await waitForRoster();
 const content = loadDraft(published.revision) ?? published;
 const homes = createHomes(content);
 const directoryRosters = {
-  regular: { label: '정기 후원자', homes },
+  regular: { label: '정기 후원자', detailLabel: '정기후원자', homes },
   camp: {
     label: '캠프 후원자',
+    detailLabel: '캠프후원자',
     homes: createHomes({ ...content, contributors: content.campContributors, sampleNames: false }),
   },
 };
@@ -247,10 +246,6 @@ function applyVillageLabels() {
   byId('village-title').textContent = village.title;
   byId('village-description').textContent = village.description;
   byId('village-audience').textContent = `${supporterKinds[currentVillage]}의 집`;
-  for (const button of villageButtons) {
-    button.textContent = content.villages[button.dataset.village].title;
-    button.setAttribute('aria-pressed', String(currentVillage === button.dataset.village && currentRoute === 'world'));
-  }
 }
 
 function prepareFloorPicker(layout) {
@@ -266,11 +261,6 @@ function prepareFloorPicker(layout) {
   floorPicker.disabled = !layout.floors;
 }
 
-byId('explore-status').hidden = villageExplorationEnabled;
-for (const button of villageButtons) {
-  button.disabled = !villageExplorationEnabled;
-  button.addEventListener('click', () => navigate({ route: 'world', village: button.dataset.village }));
-}
 function stepFloor(direction) {
   const layout = villages[currentVillage].layout;
   goToCamera(cameraForFloor(layout, floorAt(layout, cameraY) + direction));
@@ -341,9 +331,10 @@ function renderDirectory() {
   const query = directoryInput.value.trim();
   const byGrowth = directorySort.value === 'growth';
   const matching = [...findHomes(scoped, query, { nameOnly: true })].sort((left, right) => {
-    const growthDifference = byGrowth ? (growthRank.get(left.ornament) ?? growthRank.size)
-      - (growthRank.get(right.ornament) ?? growthRank.size) : 0;
-    return growthDifference || languageOrder.compare(left.person, right.person) || left.id - right.id;
+    const groupDifference = byGrowth
+      ? (growthRank.get(left.ornament) ?? growthRank.size) - (growthRank.get(right.ornament) ?? growthRank.size)
+      : VILLAGES.indexOf(left.village) - VILLAGES.indexOf(right.village);
+    return groupDifference || languageOrder.compare(left.person, right.person) || left.id - right.id;
   });
   const signs = document.createDocumentFragment();
   for (const home of matching) signs.append(makeSign(home));
@@ -394,7 +385,6 @@ byId('directory-reset').addEventListener('click', () => {
 
 function closeMenu(returnFocus = false) {
   menu.hidden = true;
-  exploreMenu.open = false;
   menuButton.setAttribute('aria-expanded', 'false');
   if (returnFocus) menuButton.focus();
 }
@@ -406,7 +396,7 @@ menuButton.addEventListener('click', () => {
   }
   menu.hidden = false;
   menuButton.setAttribute('aria-expanded', 'true');
-  exploreMenu.querySelector('summary').focus();
+  menu.querySelector('a').focus();
 });
 document.addEventListener('click', event => {
   if (!menu.hidden && !menu.contains(event.target) && !menuButton.contains(event.target)) closeMenu();
@@ -479,8 +469,8 @@ function showRoute({ route, roster = 'regular', village = currentVillage, home =
   searchOpen.setAttribute('aria-label', searchLabel);
   if (route === 'world') searchOpen.setAttribute('aria-haspopup', 'dialog');
   else searchOpen.removeAttribute('aria-haspopup');
-  applyVillageLabels();
   if (route === 'world') {
+    applyVillageLabels();
     document.title = content.siteTitle + ' | KOMKED';
     prepareFloorPicker(villages[currentVillage].layout);
     sizeWorld();
@@ -576,7 +566,7 @@ function openHome(home, invoker) {
 
 function prepareHome(home, roster) {
   activeHouse = home;
-  byId('home-category').textContent = `${directoryRosters[roster].label} · ${supporterKinds[home.village]}`;
+  byId('home-category').textContent = directoryRosters[roster].detailLabel;
   writeHomeName(byId('home-title'), home, home.person);
   byId('home-note').textContent = home.note || 'KOMKED와 함께해 주셔서 감사합니다.';
   const searched = openDialogs.some(entry => entry.layer.type === 'search');

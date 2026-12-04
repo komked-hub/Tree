@@ -60,6 +60,7 @@ button:focus-visible, a:focus-visible, input:focus-visible, select:focus-visible
 }
 
 .site-header {
+  --header-left-inset: max(clamp(20px, 3.8vw, 72px), env(safe-area-inset-left, 0px));
   position: relative;
   z-index: 5;
   display: grid;
@@ -68,11 +69,11 @@ button:focus-visible, a:focus-visible, input:focus-visible, select:focus-visible
   gap: clamp(10px, 2vw, 32px);
   height: var(--header);
   padding: env(safe-area-inset-top, 0px) max(clamp(20px, 3.8vw, 72px), env(safe-area-inset-right, 0px))
-    0 max(clamp(20px, 3.8vw, 72px), env(safe-area-inset-left, 0px));
+    0 var(--header-left-inset);
   border-bottom: 1px solid #33413b;
   background: #172124;
 }
-.brand-area { position: relative; display: flex; align-items: center; gap: 12px; min-width: 0; }
+.brand-area { display: flex; align-items: center; gap: 12px; min-width: 0; }
 .menu-button {
   flex: 0 0 auto;
   display: grid;
@@ -110,57 +111,33 @@ button:focus-visible, a:focus-visible, input:focus-visible, select:focus-visible
 }
 .main-menu {
   position: absolute;
-  top: calc(100% + 14px);
-  left: 0;
+  top: 100%;
+  left: var(--header-left-inset);
   display: grid;
   min-width: 212px;
+  max-height: calc(100dvh - var(--header) - 14px);
   padding: 5px;
+  overflow-y: auto;
   border: 1px solid #686550;
   background: #202b2a;
   box-shadow: 0 15px 38px #060e0dbc;
 }
-.main-menu .directory-plaque { margin: 2px 6px 5px; width: 127px; }
-.explore-menu summary {
+.main-menu a {
   display: flex;
   min-height: var(--hit);
   align-items: center;
-  gap: 8px;
-  padding: 8px 11px;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 8px 12px;
   color: var(--text);
-  font-size: 13px;
-  list-style: none;
-  cursor: pointer;
-  white-space: nowrap;
-}
-.explore-menu summary::-webkit-details-marker { display: none; }
-.explore-menu summary:hover { background: #344039; color: #ffd79b; }
-.explore-menu summary:focus-visible { outline: 2px solid #ffe0a2; outline-offset: -2px; }
-.explore-status { margin-inline-start: auto; color: #d0c3ac; font-size: 11px; }
-.explore-chevron {
-  width: 6px;
-  height: 6px;
-  margin-inline-start: auto;
-  border: solid var(--gold);
-  border-width: 0 1px 1px 0;
-  transform: translateY(-2px) rotate(45deg);
-}
-.explore-status:not([hidden]) + .explore-chevron { margin-inline-start: 0; }
-.explore-menu[open] .explore-chevron { transform: translateY(2px) rotate(225deg); }
-.village-nav { display: grid; gap: 1px; padding: 0 6px 5px 14px; }
-.village-tab {
-  min-height: var(--hit);
-  padding: 4px 9px;
-  border: 0;
-  border-inline-start: 1px solid #647365;
-  background: #1b2625;
-  color: #bec5bb;
   font-size: 14px;
   font-weight: 650;
-  text-align: start;
+  text-decoration: none;
 }
-.village-tab:enabled:is(:hover, [aria-pressed="true"]) { background: #2c3b36; color: #f9d6a0; }
-.village-tab:focus-visible { outline-offset: -3px; }
-.village-tab:disabled { opacity: 1; color: #a2a99d; }
+.main-menu a + a { border-top: 1px solid #3e4b43; }
+.main-menu a:is(:hover, :focus-visible) { background: #344039; color: #ffd79b; }
+.main-menu a:focus-visible { outline-offset: -2px; }
+.main-menu a span { flex: 0 0 auto; color: var(--gold); }
 .directory-link { justify-self: center; }
 .directory-plaque {
   display: inline-grid;
@@ -849,11 +826,12 @@ button:disabled { opacity: .49; }
 @media (max-width: 580px) {
   :root { --header: calc(99px + env(safe-area-inset-top, 0px)); }
   .site-header {
+    --header-left-inset: max(11px, env(safe-area-inset-left, 0px));
     grid-template-columns: minmax(0, 1fr) auto;
     grid-template-rows: minmax(0, 1fr) var(--hit);
     grid-template-areas: "brand find" "directory directory";
     gap: 3px 8px;
-    padding-inline: max(11px, env(safe-area-inset-left, 0px)) max(11px, env(safe-area-inset-right, 0px));
+    padding-inline: var(--header-left-inset) max(11px, env(safe-area-inset-right, 0px));
     padding-bottom: 4px;
   }
   .brand-area { grid-area: brand; gap: 9px; }
@@ -861,7 +839,6 @@ button:disabled { opacity: .49; }
   .brand small { letter-spacing: .1em; }
   .directory-link { grid-area: directory; }
   .search-open { grid-area: find; gap: 8px; padding-inline: 10px; }
-  .main-menu { top: calc(100% + 6px); }
   .directory-heading { display: grid; grid-template-columns: minmax(0, 1fr); align-items: start; gap: 12px; }
   .directory-controls { grid-template-columns: minmax(0, 1fr) 94px; }
   .directory-controls .field-search { grid-column: 1 / -1; }
@@ -891,7 +868,6 @@ button:disabled { opacity: .49; }
 }
 @media (forced-colors: active) {
   .wood-sign, .directory-plaque { border: 1px solid ButtonText; background: Canvas; color: CanvasText; }
-  .village-tab[aria-pressed="true"] { border-bottom: 3px solid Highlight; }
   .directory-sections [aria-current="page"] { border-bottom: 2px solid Highlight; }
   .directory-scope button[aria-pressed="true"] { outline: 2px solid Highlight; outline-offset: -3px; }
 }
