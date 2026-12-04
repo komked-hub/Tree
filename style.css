@@ -25,10 +25,9 @@ button:focus-visible, a:focus-visible, input:focus-visible, select:focus-visible
   outline: 2px solid #ffe0a2;
   outline-offset: 4px;
 }
-:is(.house, .wood-sign, .directory-plaque, .room-ornament) { -webkit-tap-highlight-color: transparent; }
-:is(.house, .wood-sign, .directory-plaque, .room-ornament):focus-visible { outline: none; }
-:is(.house:focus-visible .house-name, .wood-sign:focus-visible .sign-name,
-    .directory-plaque:focus-visible, .room-ornament:focus-visible .ornament-hint) {
+:is(.house, .wood-sign, .room-ornament) { -webkit-tap-highlight-color: transparent; }
+:is(.house, .wood-sign, .room-ornament):focus-visible { outline: none; }
+:is(.house:focus-visible .house-name, .wood-sign:focus-visible .sign-name, .room-ornament:focus-visible .ornament-hint) {
   text-decoration: underline;
   text-decoration-thickness: 2px;
   text-underline-offset: 2px;
@@ -64,7 +63,7 @@ button:focus-visible, a:focus-visible, input:focus-visible, select:focus-visible
   position: relative;
   z-index: 5;
   display: grid;
-  grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
+  grid-template-columns: minmax(0, 1fr) auto;
   align-items: center;
   gap: clamp(10px, 2vw, 32px);
   height: var(--header);
@@ -138,29 +137,6 @@ button:focus-visible, a:focus-visible, input:focus-visible, select:focus-visible
 .main-menu a:is(:hover, :focus-visible) { background: #344039; color: #ffd79b; }
 .main-menu a:focus-visible { outline-offset: -2px; }
 .main-menu a span { flex: 0 0 auto; color: var(--gold); }
-.directory-link { justify-self: center; }
-.directory-plaque {
-  display: inline-grid;
-  flex: 0 0 auto;
-  width: 110px;
-  min-height: var(--hit);
-  place-items: center;
-  padding: 10px 12px 5px;
-  background: url("assets/world/forest-sign.png") center / 100% 100% no-repeat;
-  color: #241811;
-  font-size: 13px;
-  font-weight: 800;
-  line-height: 1;
-  text-decoration: none;
-  white-space: nowrap;
-  image-rendering: pixelated;
-  transition: filter 150ms ease, transform 150ms ease;
-}
-.directory-plaque:is(:hover, :focus-visible, [aria-current="page"]) { filter: brightness(1.14); }
-.directory-plaque:hover { transform: translateY(-1px); }
-.directory-plaque:active { filter: brightness(.98); }
-.directory-plaque[aria-current="page"] { text-decoration: underline; text-underline-offset: 3px; }
-
 .search-open, .primary-button, .secondary-button {
   display: inline-flex;
   min-height: var(--hit);
@@ -824,21 +800,16 @@ button:disabled { opacity: .49; }
   .home-actions { margin-top: 11px; }
 }
 @media (max-width: 580px) {
-  :root { --header: calc(99px + env(safe-area-inset-top, 0px)); }
+  :root { --header: calc(58px + env(safe-area-inset-top, 0px)); }
   .site-header {
     --header-left-inset: max(11px, env(safe-area-inset-left, 0px));
-    grid-template-columns: minmax(0, 1fr) auto;
-    grid-template-rows: minmax(0, 1fr) var(--hit);
-    grid-template-areas: "brand find" "directory directory";
-    gap: 3px 8px;
+    gap: 8px;
     padding-inline: var(--header-left-inset) max(11px, env(safe-area-inset-right, 0px));
-    padding-bottom: 4px;
   }
-  .brand-area { grid-area: brand; gap: 9px; }
+  .brand-area { gap: 9px; }
   .brand strong { font-size: 16px; }
   .brand small { letter-spacing: .1em; }
-  .directory-link { grid-area: directory; }
-  .search-open { grid-area: find; gap: 8px; padding-inline: 10px; }
+  .search-open { gap: 8px; padding-inline: 10px; }
   .directory-heading { display: grid; grid-template-columns: minmax(0, 1fr); align-items: start; gap: 12px; }
   .directory-controls { grid-template-columns: minmax(0, 1fr) 94px; }
   .directory-controls .field-search { grid-column: 1 / -1; }
@@ -867,7 +838,7 @@ button:disabled { opacity: .49; }
   .directory-controls { margin-top: 8px; }
 }
 @media (forced-colors: active) {
-  .wood-sign, .directory-plaque { border: 1px solid ButtonText; background: Canvas; color: CanvasText; }
+  .wood-sign { border: 1px solid ButtonText; background: Canvas; color: CanvasText; }
   .directory-sections [aria-current="page"] { border-bottom: 2px solid Highlight; }
   .directory-scope button[aria-pressed="true"] { outline: 2px solid Highlight; outline-offset: -3px; }
 }
