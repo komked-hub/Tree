@@ -2,6 +2,7 @@
 /.env*
 /.vercel/
 /admin-seed.local.json
+/admin-camp-amounts.local.json
 /admin-setup.local.txt
 /dist/
 /node_modules/

@@ -14,7 +14,7 @@ Open `http://127.0.0.1:4173/settings.local.html` to edit site wording and house 
 
 ## Accounts
 
-The directory preview runs without a backend. To exercise accounts and supporter registration, run the Vercel functions with a private Blob store and configure `BLOB_READ_WRITE_TOKEN`, `TREE_SESSION_SECRET`, `TREE_ADMIN_SETUP_HASH`, and `TREE_DONOR_SEED` as environment variables. The seed holds private donation data. The first login to the reserved `komked` account uses a one-time setup code and sets a new password. Only the administrator can register a supporter.
+The directory preview runs without a backend. To exercise accounts and supporter management, run the Vercel functions with a private Blob store and configure `BLOB_READ_WRITE_TOKEN`, `TREE_SESSION_SECRET`, `TREE_ADMIN_SETUP_HASH`, and `TREE_DONOR_SEED` as environment variables. Set `TREE_CAMP_AMOUNTS` to the verified camp amounts keyed by record ID when available. The first login to the reserved `komked` account uses a one-time setup code and sets a new password. Only the administrator can add, edit, or delete supporters. The deployed `site-content.json` URL serves the current public roster through the API.
 
 Run `pnpm install` and `pnpm test` to check the API. The production build stages public files in `dist/`.
 

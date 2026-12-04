@@ -3,6 +3,7 @@
 /assets/prayer.jpeg
 /site-content.local.json
 /admin-seed.local.json
+/admin-camp-amounts.local.json
 /admin-setup.local.txt
 /.env*
 /dist/

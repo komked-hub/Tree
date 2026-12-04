@@ -92,16 +92,7 @@ function waitForRoster() {
   });
 }
 
-async function loadSupporterUpdates() {
-  try {
-    const response = await fetch('./api/supporters', { signal: AbortSignal.timeout(2500) });
-    if (response.ok) return (await response.json()).updates;
-  } catch {
-    // A temporary account service outage leaves the published directory available.
-  }
-}
-
-const [published, updates] = await Promise.all([waitForRoster(), loadSupporterUpdates()]);
+const published = await waitForRoster();
 const content = loadDraft(published.revision) ?? published;
 const directoryRosters = {
   regular: { label: '정기 후원자', detailLabel: '정기후원자' },
@@ -109,21 +100,18 @@ const directoryRosters = {
 };
 const homesByRoster = {};
 
-function updateDirectoryHomes(changes) {
+function updateDirectoryHomes(snapshot) {
   for (const [key, roster] of Object.entries(directoryRosters)) {
-    const base = key === 'camp' ? content.campContributors : content.contributors;
-    const records = new Map(base.map(entry => [entry.id, entry]));
-    for (const entry of changes?.[key] ?? []) records.set(entry.id, entry);
     roster.homes = createHomes({
-      ...content,
-      contributors: [...records.values()].sort((first, second) => first.id - second.id),
-      sampleNames: key === 'regular' && content.sampleNames,
+      ...snapshot,
+      contributors: key === 'camp' ? snapshot.campContributors : snapshot.contributors,
+      sampleNames: key === 'regular' && snapshot.sampleNames,
     });
     homesByRoster[key] = new Map(roster.homes.map(home => [home.id, home]));
   }
 }
 
-updateDirectoryHomes(updates);
+updateDirectoryHomes(content);
 const homes = directoryRosters.regular.homes;
 document.addEventListener('supporters-updated', event => {
   updateDirectoryHomes(event.detail);
@@ -614,7 +602,10 @@ const dialogs = { search: searchDialog, room: homeDialog, ornament: ornamentDial
 
 function layersFromHistory() {
   if (history.state?.dialogSession !== dialogSession || !Array.isArray(history.state.layers)) return [];
-  return history.state.layers;
+  const layers = history.state.layers;
+  const removedRoom = layers.findIndex(layer =>
+    layer.type === 'room' && !homesByRoster[layer.roster]?.has(layer.id));
+  return removedRoom === -1 ? layers : layers.slice(0, removedRoom);
 }
 
 function dialogInvoker(layer) {

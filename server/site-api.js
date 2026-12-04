@@ -1,25 +1,17 @@
 import { createHash, createHmac, randomBytes, scrypt, timingSafeEqual } from 'node:crypto';
 import { promisify } from 'node:util';
-import { HOUSE_NUMBER_LIMIT, VILLAGES } from '../content.js';
+import { RequestError } from './request-error.js';
+import { createDirectory, donorOperation } from './supporter-directory.js';
 
 const deriveKey = promisify(scrypt);
 const passwordOptions = { N: 32768, r: 8, p: 1, maxmem: 64 * 1024 * 1024 };
 const sessionSeconds = 8 * 60 * 60;
 const administrator = 'komked';
 const rosterKey = 'donations.json';
-const maxAmount = 1000000000000;
 const signupPasswordLength = 12;
 const rateWindow = 10 * 60 * 1000;
 const usernamePattern = /^[a-z0-9가-힣][a-z0-9가-힣_-]{2,29}$/u;
-const requestIdPattern = /^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/u;
 const dummyPassword = { salt: '00000000000000000000000000000000', hash: '00'.repeat(64) };
-
-class RequestError extends Error {
-  constructor(status, message) {
-    super(message);
-    this.status = status;
-  }
-}
 
 function json(data, status = 200, headers = {}) {
   return Response.json(data, { status, headers: { 'Cache-Control': 'no-store', ...headers } });
@@ -88,50 +80,8 @@ function sameText(first, second) {
   return first.length === second.length && timingSafeEqual(Buffer.from(first), Buffer.from(second));
 }
 
-function ornamentFor(amount) {
-  if (amount < 100000) return 'sprout';
-  if (amount < 1000000) return 'sapling';
-  if (amount < 10000000) return 'zelkova';
-  return 'woodland';
-}
-
-function toPlaque({ id, village, name, amount }) {
-  return { id, village, name, ornament: ornamentFor(amount) };
-}
-
-function publicUpdates(data) {
-  const updates = { camp: [], regular: [] };
-  let anonymousAmount = data.anonymous.amount;
-  for (const entry of data.entries) {
-    if (entry.roster === 'camp' && entry.village === 'forest' && entry.name === '무명') {
-      anonymousAmount += entry.amount;
-    } else {
-      updates[entry.roster].push(toPlaque(entry));
-    }
-  }
-  updates.camp.push(toPlaque({ id: data.anonymous.id, village: 'forest', name: '무명', amount: anonymousAmount }));
-  return updates;
-}
-
-function donorInput(body) {
-  const name = typeof body.name === 'string' ? body.name.trim().normalize('NFC') : '';
-  if (!name || name.length > 60 || /[\x00-\x1f\x7f]/u.test(name)) {
-    throw new RequestError(400, '후원자 이름을 1~60자로 입력해 주세요.');
-  }
-  const { roster, village, amount, requestId } = body;
-  if (!['camp', 'regular'].includes(roster) || !VILLAGES.includes(village)) {
-    throw new RequestError(400, '명단과 후원자 구분을 선택해 주세요.');
-  }
-  if (!Number.isSafeInteger(amount) || amount < 0 || amount > maxAmount) {
-    throw new RequestError(400, '후원 금액을 정수로 입력해 주세요.');
-  }
-  if (typeof requestId !== 'string' || !requestIdPattern.test(requestId)) {
-    throw new RequestError(400, '입력 내용을 확인하고 다시 시도해 주세요.');
-  }
-  return { roster, village, name, amount, requestId };
-}
-
-export function createSiteApi({ store, seed, secret, setupHash, secure = true }) {
+export function createSiteApi({ store, base, seed, campAmounts, secret, setupHash, secure = true }) {
+  const directory = createDirectory({ base, seed, campAmounts });
   const cookieName = secure ? '__Host-tree-session' : 'tree-session';
   const signature = value => createHmac('sha256', secret).update(value).digest('base64url');
   const cookie = (value, maxAge) => `${cookieName}=${value}; Path=/; HttpOnly; SameSite=Strict; Max-Age=${maxAge}${secure ? '; Secure' : ''}`;
@@ -212,35 +162,39 @@ export function createSiteApi({ store, seed, secret, setupHash, secure = true })
     return signIn(username);
   }
 
-  async function supporters(request) {
-    if (request.method === 'GET') {
-      const data = (await store.read(rosterKey))?.value ?? seed;
-      return json({ updates: publicUpdates(data) }, 200, { 'Vercel-CDN-Cache-Control': 'public, s-maxage=30' });
-    }
-    const body = await readPost(request);
+  function requireAdmin(request) {
     if (!secret || secret.length < 32 || !currentUser(request)?.isAdmin) {
       throw new RequestError(403, '관리자 계정으로 로그인해 주세요.');
     }
-    const entry = donorInput(body);
+  }
+
+  async function manageSupporters(request) {
+    if (request.method !== 'GET') throw new RequestError(405, '지원하지 않는 요청입니다.');
+    requireAdmin(request);
+    const stored = await store.read(rosterKey);
+    return json(directory.search(directory.readState(stored?.value), new URL(request.url).searchParams));
+  }
+
+  async function supporters(request) {
+    if (request.method === 'GET') {
+      const stored = await store.read(rosterKey);
+      const { content, updates } = directory.snapshot(directory.readState(stored?.value));
+      return json({ ...content, updates });
+    }
+    const body = await readPost(request);
+    requireAdmin(request);
+    const operation = donorOperation(body);
     for (let attempt = 0; attempt < 6; attempt++) {
       const stored = await store.read(rosterKey);
-      const current = stored?.value ?? seed;
-      const saved = current.entries.find(record => record.requestId === entry.requestId);
-      if (saved) {
-        if (Object.keys(entry).some(key => entry[key] !== saved[key])) {
-          throw new RequestError(409, '이전 요청이 이미 처리되었습니다. 명단을 확인해 주세요.');
-        }
-        return json({ updates: publicUpdates(current) });
-      }
-      const id = 900000 + current.entries.length + 1;
-      if (id > HOUSE_NUMBER_LIMIT) throw new RequestError(409, '명단에 더 추가할 수 없습니다.');
-      const next = { ...current, entries: [...current.entries, { ...entry, id }] };
+      const current = directory.readState(stored?.value);
+      const next = directory.mutate(current, operation);
+      if (next === current) return json(directory.snapshot(current));
       if (await store.write(rosterKey, next, stored?.version ?? null)) {
-        return json({ updates: publicUpdates(next) }, 201);
+        return json(directory.snapshot(next), operation.action === 'add' ? 201 : 200);
       }
     }
     throw new RequestError(409, '다른 변경이 저장 중입니다. 다시 시도해 주세요.');
   }
 
-  return { account: handle(account), supporters: handle(supporters) };
+  return { account: handle(account), supporters: handle(supporters), manageSupporters: handle(manageSupporters) };
 }

@@ -165,6 +165,59 @@
     </div>
     <div id="account-member" hidden>
       <p id="account-identity"></p>
+      <div class="account-modes" id="supporter-modes" role="group" aria-label="후원자 관리" hidden>
+        <button class="secondary-button" id="supporter-manage-mode" type="button" aria-pressed="true">명단 관리</button>
+        <button class="secondary-button" id="supporter-add-mode" type="button" aria-pressed="false">후원자 추가</button>
+      </div>
+      <section class="supporter-management" id="supporter-management" aria-label="기존 후원자 명단" hidden>
+        <p id="manage-message" class="account-feedback" role="status"></p>
+        <div id="manage-list">
+          <form class="account-form" id="manage-filters">
+            <label>후원자 명단
+              <select id="manage-roster">
+                <option value="camp">캠프 후원자</option>
+                <option value="regular">정기 후원자</option>
+              </select>
+            </label>
+            <div class="manage-search-row">
+              <label><span class="visually-hidden">관리할 후원자 이름 또는 초성</span>
+                <input type="search" id="manage-query" placeholder="이름 또는 초성" maxlength="60" autocomplete="off">
+              </label>
+              <button class="secondary-button" type="submit">검색</button>
+            </div>
+          </form>
+          <p id="manage-count" role="status"></p>
+          <ul class="manage-results" id="manage-results"></ul>
+          <div class="manage-pages" id="manage-pages" hidden>
+            <button class="secondary-button" id="manage-previous" type="button">이전</button>
+            <span id="manage-page"></span>
+            <button class="secondary-button" id="manage-next" type="button">다음</button>
+          </div>
+        </div>
+        <form class="account-form" id="supporter-edit-form" hidden>
+          <button type="button" class="secondary-button manage-back" id="manage-back">← 명단으로</button>
+          <p id="manage-record"></p>
+          <label>후원자 이름
+            <input id="edit-supporter-name" maxlength="60" required>
+          </label>
+          <label>후원 금액 (원)
+            <input id="edit-supporter-amount" type="number" inputmode="numeric" min="0" step="1"
+              max="1000000000000" aria-describedby="edit-supporter-hint">
+          </label>
+          <p id="edit-supporter-hint"></p>
+          <div class="account-fields">
+            <button class="primary-button" id="edit-supporter-save" type="submit">수정 저장</button>
+            <button class="secondary-button danger-action" id="edit-supporter-remove" type="button">삭제</button>
+          </div>
+          <div class="account-form manage-confirm" id="edit-supporter-confirm" hidden>
+            <p id="edit-supporter-question"></p>
+            <div class="account-fields">
+              <button class="secondary-button" id="edit-supporter-cancel" type="button">취소</button>
+              <button class="secondary-button danger-action" id="edit-supporter-delete" type="button">삭제하기</button>
+            </div>
+          </div>
+        </form>
+      </section>
       <form class="account-form" id="supporter-form" hidden>
         <div class="account-fields">
           <label>후원자 명단

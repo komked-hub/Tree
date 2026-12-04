@@ -66,7 +66,7 @@ function validateContributors(entries, usesHouseSprites) {
   }).sort((left, right) => left.id - right.id);
 }
 
-export function validateContent(candidate) {
+export function validateContent(candidate, { usesHouseSprites = true } = {}) {
   if (candidate?.version !== 1 || typeof candidate.sampleNames !== 'boolean'
     || !Array.isArray(candidate.contributors)) {
     throw new Error('TREE of HOPE의 설정 JSON 파일을 선택해 주세요.');
@@ -86,7 +86,7 @@ export function validateContent(candidate) {
       }];
     })),
     sampleNames: candidate.sampleNames,
-    contributors: validateContributors(candidate.contributors, true),
+    contributors: validateContributors(candidate.contributors, usesHouseSprites),
     campContributors: validateContributors(campContributors, false),
   };
 }
@@ -102,7 +102,7 @@ export async function loadPublished({ signal, strict = false } = {}) {
   try {
     for (const file of files) {
       const response = await fetch(file, { signal });
-      if (response.ok) return validateContent(await response.json());
+      if (response.ok) return validateContent(await response.json(), { usesHouseSprites: false });
       if (!(file === './site-content.local.json' && response.status === 404)) {
         throw new Error(`Roster request failed with status ${response.status}`);
       }

@@ -724,8 +724,22 @@ button:disabled { opacity: .49; }
   font-size: 16px;
 }
 .account-form p, .account-dialog .account-feedback { font-size: 14px; }
-#account-identity, #supporter-form { margin-bottom: 16px; }
+#account-identity, #supporter-form, .supporter-management { margin-bottom: 16px; }
 .account-dialog .account-feedback:not(:empty) { margin-top: 14px; color: #ffdb9f; }
+.account-dialog.admin-account { width: min(100% - 28px, 535px); }
+#manage-message:not(:empty) { margin: 0 0 12px; }
+.manage-search-row, .manage-pages { display: flex; align-items: center; gap: 8px; }
+.manage-search-row label { flex: 1 1 auto; }
+#manage-count { margin-top: 11px; font-size: 14px; }
+.manage-results { display: grid; gap: 6px; padding: 0; margin: 8px 0 12px; list-style: none; }
+.manage-results button { width: 100%; justify-content: space-between; text-align: left; white-space: normal; }
+.manage-results button span { min-width: 0; overflow-wrap: anywhere; }
+.manage-results small { flex: none; color: #d5c9b6; font-size: 12px; }
+.manage-pages { justify-content: center; font-size: 13px; }
+.manage-back { justify-self: start; }
+.danger-action { border-color: #bc8273; color: #ffd1c5; }
+.danger-action:not(:disabled):hover { border-color: #ffc4b1; background: #48312d; color: #ffe2d9; }
+.manage-confirm { padding: 12px; border: 1px solid #ae786c; background: #392a29; }
 .search-dialog .field-search { margin: 17px 0 9px; }
 .result-count { min-height: 21px; color: #e9d4ae; font-size: 13px; }
 .result-count:empty { min-height: 0; }

@@ -5,8 +5,7 @@ await mkdir('dist', { recursive: true });
 await Promise.all([
   ...[
     'index.html', 'style.css', 'ornaments.css',
-    'app.js', 'account.js', 'content.js', 'ornaments.js', 'world.js',
-    'site-content.json',
+    'app.js', 'account.js', 'manage-supporters.js', 'content.js', 'ornaments.js', 'world.js',
   ].map(file => copyFile(file, `dist/${file}`)),
   cp('assets', 'dist/assets', { recursive: true }),
 ]);

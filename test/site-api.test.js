@@ -2,8 +2,10 @@ import assert from 'node:assert/strict';
 import { createHash, randomUUID } from 'node:crypto';
 import test from 'node:test';
 import { createSiteApi } from '../server/site-api.js';
+import publishedTemplate from '../site-content.json' with { type: 'json' };
 
 const origin = 'https://tree.example';
+const site = { ...publishedTemplate, contributors: [], campContributors: [], sampleNames: false };
 const expectedCode = 'owner-only-code-for-the-test';
 const initialPassword = 'initial-test-password';
 const setup = {
@@ -12,9 +14,10 @@ const setup = {
 };
 const donation = { roster: 'camp', village: 'forest', name: '테스트 나무', amount: 500000 };
 
-function fixture() {
+function fixture({ base = site, campAmounts, legacyState } = {}) {
   const objects = new Map();
   let version = 0;
+  if (legacyState) objects.set('donations.json', { value: legacyState, version: String(++version) });
   return createSiteApi({
     store: {
       async read(key) { return objects.get(key) ?? null; },
@@ -24,18 +27,25 @@ function fixture() {
         return true;
       },
     },
-    seed: { anonymous: { id: 10, amount: 999900 }, entries: [] },
+    base, campAmounts, seed: { anonymous: { id: 10, amount: 999900 }, entries: [] },
     secret: 'a fake session key for isolated tests',
     setupHash: createHash('sha256').update(`${initialPassword}\0${expectedCode}`).digest('hex'),
   });
 }
 
-function request(data, cookie, postOrigin = origin) {
+function request(data, cookie, postOrigin = origin, path = '/api/test') {
   const headers = cookie ? { Cookie: cookie } : {};
-  return new Request(`${origin}/api/test`, data ? {
+  return new Request(origin + path, data ? {
     method: 'POST', headers: { ...headers, Origin: postOrigin, 'Content-Type': 'application/json' },
     body: JSON.stringify(data),
   } : { headers });
+}
+
+async function search(api, cookie, roster, q = '') {
+  const response = await api.manageSupporters(request(null, cookie, origin, `/api/manage-supporters?${new URLSearchParams({ roster, q })}`));
+  assert.equal(response.status, 200);
+  assert.match(response.headers.get('Cache-Control'), /no-store/);
+  return (await response.json()).results;
 }
 
 function getCookie(result) {
@@ -50,6 +60,7 @@ test('Guest and member accounts cannot add donors or claim the reserved administ
   const api = fixture();
   const payload = { ...donation, requestId: randomUUID() };
   assert.equal((await api.supporters(request(payload))).status, 403);
+  assert.equal((await api.manageSupporters(request())).status, 403);
   assert.equal((await api.account(request({ action: 'signup', username: 'Komked', password: setup.newPassword }))).status, 409);
   const signup = await api.account(request({
     action: 'signup', username: '테스트회원', password: 'a long member passphrase', isAdmin: true,
@@ -58,6 +69,7 @@ test('Guest and member accounts cannot add donors or claim the reserved administ
   const cookie = getCookie(signup);
   assert.deepEqual(await signup.json(), { user: { username: '테스트회원', isAdmin: false } });
   assert.equal((await api.supporters(request(payload, cookie))).status, 403);
+  assert.equal((await api.manageSupporters(request(null, cookie))).status, 403);
   const signedIn = await api.account(request({ action: 'login', username: '테스트회원', password: 'a long member passphrase' }));
   assert.equal(signedIn.status, 200);
   assert.equal((await api.account(request({ action: 'login', username: '테스트회원', password: 'different' }))).status, 401);
@@ -98,10 +110,73 @@ test('Administrator writes are concurrent-safe, retryable, and public responses 
   assert.equal(updates.camp.length, 2);
   assert.equal(updates.regular.length, 1);
   assert.deepEqual(updates.camp.find(row => row.name === '무명'), {
-    id: 10, name: '무명', village: 'forest', ornament: 'zelkova',
+    id: 10, name: '무명', village: 'forest', ornament: 'zelkova', note: '',
   });
   assert.equal(updates.camp.find(row => row.name === donation.name).ornament, 'sapling');
   for (const row of [...updates.camp, ...updates.regular]) {
-    assert.deepEqual(Object.keys(row).sort(), ['id', 'name', 'ornament', 'village']);
+    assert.deepEqual(Object.keys(row).sort(), ['id', 'name', 'note', 'ornament', 'village']);
   }
+});
+
+test('Administrators can edit published campaign and regular records, and deletions persist in the published response', async () => {
+  const base = {
+    ...site,
+    contributors: [{ id: 1, village: 'forest', name: '기존 정기후원자', ornament: 'sapling', note: '보존할 소개' }],
+    campContributors: [{ id: 1, village: 'prayer', name: '기존 캠프후원자', ornament: 'sprout' }],
+  };
+  const api = fixture({ base, campAmounts: { 1: 60000 } });
+  const cookie = getCookie(await api.account(request(setup)));
+  const [regular] = await search(api, cookie, 'regular', 'ㄱㅈ');
+  assert.equal(regular.amount, null);
+  const [camp] = await search(api, cookie, 'camp', '기존 캠프');
+  assert.equal(camp.amount, 60000);
+
+  const regularEdit = { action: 'edit', roster: 'regular', id: regular.id, version: regular.version,
+    requestId: randomUUID(), name: '수정된 정기후원자' };
+  assert.equal((await api.supporters(request(regularEdit, cookie))).status, 200);
+  const [renamed] = await search(api, cookie, 'regular', regularEdit.name);
+  assert.equal(renamed.amount, null);
+  const amountEdit = { ...regularEdit, version: renamed.version, requestId: randomUUID(), amount: 1000000 };
+  const changed = await api.supporters(request(amountEdit, cookie));
+  assert.equal(changed.status, 200);
+  const { content } = await changed.json();
+  assert.deepEqual(content.contributors[0], {
+    id: 1, village: 'forest', name: regularEdit.name, note: '보존할 소개', ornament: 'zelkova',
+  });
+  assert.equal((await api.supporters(request({ ...regularEdit, requestId: randomUUID() }, cookie))).status, 409);
+
+  const deletion = { action: 'delete', roster: 'camp', id: camp.id, version: camp.version, requestId: randomUUID() };
+  assert.equal((await api.supporters(request(deletion, cookie))).status, 200);
+  assert.equal((await api.supporters(request(deletion, cookie))).status, 200);
+  assert.deepEqual(await search(api, cookie, 'camp', '기존 캠프'), []);
+  const visible = await (await api.supporters(request())).json();
+  assert.equal(visible.campContributors.some(row => row.id === camp.id), false);
+  assert.equal(visible.contributors[0].name, regularEdit.name);
+  assert.equal(JSON.stringify(visible).includes('"amount"'), false);
+});
+
+test('Existing private ledger entries migrate without duplicates, and new anonymous records do not revive a deleted total', async () => {
+  const oldAddition = { ...donation, id: 900001, requestId: randomUUID() };
+  const api = fixture({
+    legacyState: { anonymous: { id: 10, amount: 999900 }, entries: [
+      oldAddition, { ...donation, name: '무명', amount: 100, id: 900002, requestId: randomUUID() },
+    ] },
+  });
+  const cookie = getCookie(await api.account(request(setup)));
+  const [before] = await search(api, cookie, 'camp', '무명');
+  assert.equal(before.amount, 1000000);
+  const { id, ...retry } = oldAddition;
+  assert.equal((await api.supporters(request(retry, cookie))).status, 200);
+  const edit = { action: 'edit', roster: 'camp', id: before.id, version: before.version,
+    requestId: randomUUID(), name: '무명', amount: 300000 };
+  assert.equal((await api.supporters(request(edit, cookie))).status, 200);
+  const [changed] = await search(api, cookie, 'camp', '무명');
+  assert.equal(changed.amount, 300000);
+  const deletion = { action: 'delete', roster: 'camp', id: changed.id, version: changed.version, requestId: randomUUID() };
+  assert.equal((await api.supporters(request(deletion, cookie))).status, 200);
+  assert.equal((await api.supporters(request({ ...donation, name: '무명', amount: 50000, requestId: randomUUID() }, cookie))).status, 201);
+  const [replacement] = await search(api, cookie, 'camp', '무명');
+  assert.notEqual(replacement.id, changed.id);
+  assert.equal(replacement.amount, 50000);
+  assert.equal((await search(api, cookie, 'camp', oldAddition.name)).length, 1);
 });

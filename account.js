@@ -1,3 +1,5 @@
+import { createSupporterManager } from './manage-supporters.js';
+
 const byId = id => document.getElementById(id);
 const opener = byId('account-open');
 const dialog = byId('account-dialog');
@@ -13,20 +15,29 @@ const credentialSubmit = byId('credentials-submit');
 const supporterSubmit = byId('supporter-submit');
 const logout = byId('account-logout');
 const supporterRoster = byId('supporter-roster');
+const manageMode = byId('supporter-manage-mode');
+const addMode = byId('supporter-add-mode');
+const management = byId('supporter-management');
 let user = null;
 let mode = 'login';
+let adminMode = 'manage';
 let pendingDonation;
 
-async function request(path, data) {
+async function request(path, data, { signal } = {}) {
   const response = await fetch(path, data ? {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify(data),
-  } : {});
+    signal,
+  } : { signal });
   const result = await response.json();
   if (!response.ok) throw new Error(result.error);
   return result;
 }
+
+const publish = content => document.dispatchEvent(new CustomEvent('supporters-updated', { detail: content }));
+const manager = createSupporterManager({ request, publish, formatError });
+const currentRoster = () => new URLSearchParams(location.search).get('list') === 'camp' ? 'camp' : 'regular';
 
 function setMode(next) {
   mode = next;
@@ -49,20 +60,27 @@ function setMode(next) {
 }
 
 function renderAccount() {
+  const isAdmin = !!user?.isAdmin;
+  const managing = adminMode === 'manage';
   byId('account-guest').hidden = !!user;
   byId('account-member').hidden = !user;
-  supporterForm.hidden = !user?.isAdmin;
+  byId('supporter-modes').hidden = !isAdmin;
+  supporterForm.hidden = !isAdmin || managing;
+  management.hidden = !isAdmin || !managing;
+  dialog.classList.toggle('admin-account', isAdmin);
+  manageMode.setAttribute('aria-pressed', String(managing));
+  addMode.setAttribute('aria-pressed', String(!managing));
   opener.textContent = user ? '내 계정' : '로그인';
   if (user) {
-    title.textContent = user.isAdmin ? '후원자 추가' : '내 계정';
+    title.textContent = isAdmin ? '후원자 관리' : '내 계정';
     byId('account-identity').textContent = `${user.username} 님`;
   } else {
     setMode('login');
   }
 }
 
-function report(error) {
-  feedback.textContent = error instanceof SyntaxError || error instanceof TypeError || !error.message
+function formatError(error) {
+  return error instanceof SyntaxError || error instanceof TypeError || !error.message
     ? '서비스에 연결할 수 없습니다. 잠시 뒤 다시 시도해 주세요.'
     : error.message;
 }
@@ -70,8 +88,19 @@ function report(error) {
 function focusPanel() {
   if (!dialog.open) return;
   if (!user) byId('account-username').focus();
-  else if (user.isAdmin) byId('supporter-name').focus();
-  else logout.focus();
+  else if (user.isAdmin) {
+    if (adminMode === 'manage') manager.focus();
+    else byId('supporter-name').focus();
+  } else logout.focus();
+}
+
+function openAccountPanel({ openDialog = false } = {}) {
+  adminMode = 'manage';
+  supporterRoster.value = currentRoster();
+  renderAccount();
+  if (openDialog) dialog.showModal();
+  if (dialog.open && user?.isAdmin) manager.open(supporterRoster.value);
+  focusPanel();
 }
 
 async function loadSession() {
@@ -79,8 +108,7 @@ async function loadSession() {
     const session = (await request('./api/account')).user;
     if (session && !user && !credentialSubmit.disabled) {
       user = session;
-      renderAccount();
-      focusPanel();
+      openAccountPanel();
     }
   } catch {
     // The directory remains available during an account service outage.
@@ -89,14 +117,12 @@ async function loadSession() {
 
 loadSession();
 opener.addEventListener('click', () => {
-  renderAccount();
   feedback.textContent = '';
-  supporterRoster.value = new URLSearchParams(location.search).get('list') === 'camp' ? 'camp' : 'regular';
-  dialog.showModal();
-  focusPanel();
+  openAccountPanel({ openDialog: true });
 });
 dialog.addEventListener('close', () => {
   credentials.reset();
+  manager.close();
   if (!user) setMode('login');
   opener.focus({ preventScroll: true });
 });
@@ -109,6 +135,21 @@ for (const [button, next] of [[loginMode, 'login'], [signupMode, 'signup']]) {
     if (credentialSubmit.disabled) return;
     if (next !== mode) credentials.reset();
     setMode(next);
+    focusPanel();
+  });
+}
+
+for (const [button, next] of [[manageMode, 'manage'], [addMode, 'add']]) {
+  button.addEventListener('click', () => {
+    if (!user?.isAdmin || manager.busy || supporterSubmit.disabled || next === adminMode) return;
+    adminMode = next;
+    feedback.textContent = '';
+    renderAccount();
+    if (next === 'manage') manager.open(supporterRoster.value);
+    else {
+      supporterRoster.value = manager.roster;
+      manager.close();
+    }
     focusPanel();
   });
 }
@@ -132,29 +173,29 @@ credentials.addEventListener('submit', async event => {
     const completedMode = mode;
     user = result.user;
     credentials.reset();
-    renderAccount();
+    openAccountPanel();
     feedback.textContent = completedMode === 'signup' ? '회원가입이 완료되었습니다.'
       : completedMode === 'setup' ? '관리자 계정 설정을 완료했습니다.' : '로그인했습니다.';
-    focusPanel();
   } catch (error) {
-    report(error);
+    feedback.textContent = formatError(error);
   } finally {
     credentialSubmit.disabled = false;
   }
 });
 
 logout.addEventListener('click', async () => {
-  if (logout.disabled || supporterSubmit.disabled) return;
+  if (logout.disabled || supporterSubmit.disabled || manager.busy) return;
   logout.disabled = true;
   try {
     user = (await request('./api/account', { action: 'logout' })).user;
+    manager.close();
     supporterForm.reset();
     pendingDonation = undefined;
     renderAccount();
     feedback.textContent = '로그아웃했습니다.';
     focusPanel();
   } catch (error) {
-    report(error);
+    feedback.textContent = formatError(error);
   } finally {
     logout.disabled = false;
   }
@@ -172,15 +213,15 @@ supporterForm.addEventListener('submit', async event => {
   supporterSubmit.disabled = true;
   feedback.textContent = '저장 중입니다…';
   try {
-    const { updates } = await request('./api/supporters', { ...entry, requestId: pendingDonation.requestId });
-    document.dispatchEvent(new CustomEvent('supporters-updated', { detail: updates }));
+    const { content } = await request('./api/supporters', { ...entry, requestId: pendingDonation.requestId });
+    publish(content);
     supporterForm.elements.namedItem('name').value = '';
     supporterForm.elements.namedItem('amount').value = '';
     pendingDonation = undefined;
     feedback.textContent = `${entry.name} 님을 명단에 저장했습니다.`;
     focusPanel();
   } catch (error) {
-    report(error);
+    feedback.textContent = formatError(error);
   } finally {
     supporterSubmit.disabled = false;
   }
