@@ -95,6 +95,19 @@ export function isLocalPreview() {
   return ['127.0.0.1', 'localhost', '[::1]'].includes(location.hostname);
 }
 
+export async function readPublished(response) {
+  const raw = await response.json();
+  const content = validateContent(raw, { usesHouseSprites: false });
+  const realtime = raw.rosterRealtime;
+  if (/^https:\/\/[a-z0-9]+\.supabase\.co\/?$/u.test(realtime?.url) &&
+    /^sb_publishable_[\w-]+$/u.test(realtime.publishableKey)) {
+    content.rosterRealtime = {
+      url: realtime.url, publishableKey: realtime.publishableKey, etag: response.headers.get('ETag'),
+    };
+  }
+  return content;
+}
+
 export async function loadPublished({ signal, strict = false } = {}) {
   const files = isLocalPreview()
     ? ['./site-content.local.json', './site-content.json']
@@ -102,7 +115,7 @@ export async function loadPublished({ signal, strict = false } = {}) {
   try {
     for (const file of files) {
       const response = await fetch(file, { signal });
-      if (response.ok) return validateContent(await response.json(), { usesHouseSprites: false });
+      if (response.ok) return await readPublished(response);
       if (!(file === './site-content.local.json' && response.status === 404)) {
         throw new Error(`Roster request failed with status ${response.status}`);
       }

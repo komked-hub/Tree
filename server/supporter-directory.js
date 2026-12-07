@@ -2,6 +2,8 @@ import { createHash } from 'node:crypto';
 import { createHomes, findHomes, HOUSE_NUMBER_LIMIT, validateContent, VILLAGES } from '../content.js';
 import { RequestError } from './request-error.js';
 
+export const rosterBaselineKey = 'roster-base.json';
+
 const maxAmount = 1000000000000;
 const rosterKeys = { camp: 'campContributors', regular: 'contributors' };
 const usernameOrder = new Intl.Collator('ko', { numeric: true });

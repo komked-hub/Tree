@@ -20,6 +20,14 @@ The administrator can queue changes across both rosters and save them in one tra
 
 Run `pnpm install` and `pnpm test` to check the API. The production build stages public files in `dist/`.
 
+### Supabase storage
+
+Apply the migrations under `supabase/migrations/` to project `ifztfkxwhfcxxttoiybi`. In Vercel, configure `SUPABASE_URL`, the server-only `SUPABASE_SECRET_KEY`, and the `SUPABASE_PUBLISHABLE_KEY` used to subscribe to roster changes. Keep the current session secret to preserve existing sessions.
+
+Deploy with `TREE_STORAGE=blob-readonly` before copying data. Visitors can browse and existing users can sign in while account creation and supporter changes are paused. Once earlier writes have finished, run `node scripts/migrate-blob-to-supabase.js` with the current roster staged at `site-content.json`, the roster seed and amount settings, the private Blob token and the server-only Supabase key. The script checks the copied rosters, saved changes and accounts. Deploy with `TREE_STORAGE=supabase` after the copy verifies. The site then loads both rosters from Supabase. Keep the source Blob records as a backup and preserve any new Supabase changes before reverting storage.
+
+The public Realtime table holds an opaque version for the directory. Visitors receive a change signal and fetch the current public roster from the site. The server keeps account records and donation amounts in private storage.
+
 ## Art
 
 `art/` holds the editable PXL sources. The name plaques are defined in `art/signs.px.js`, the individually addressable house sprites in `art/houses.px.js`, and many of the ornament layers in `art/ornaments.px.js`.

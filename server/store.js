@@ -1,11 +1,11 @@
 import { BlobError, BlobPreconditionFailedError, get, put } from '@vercel/blob';
 
-const directory = 'tree-of-hope/';
+export const blobDirectory = 'tree-of-hope/';
 const options = { access: 'private', token: process.env.BLOB_READ_WRITE_TOKEN };
 
 export const blobStore = {
   async read(key) {
-    const result = await get(directory + key, {
+    const result = await get(blobDirectory + key, {
       ...options,
       useCache: false,
       // Conditional writes require the ETag of the stored, uncompressed object.
@@ -17,7 +17,7 @@ export const blobStore = {
 
   async write(key, value, version, ttlDays) {
     try {
-      await put(directory + key, JSON.stringify(value), {
+      await put(blobDirectory + key, JSON.stringify(value), {
         ...options,
         allowOverwrite: version !== null,
         ifMatch: version ?? undefined,

@@ -14,7 +14,7 @@ const setup = {
 };
 const donation = { roster: 'camp', village: 'forest', name: '테스트 나무', amount: 500000 };
 
-function fixture({ base = site, campAmounts, legacyState } = {}) {
+function fixture({ base = site, campAmounts, legacyState, realtime } = {}) {
   const objects = new Map();
   let version = 0;
   if (legacyState) objects.set('donations.json', { value: legacyState, version: String(++version) });
@@ -27,7 +27,7 @@ function fixture({ base = site, campAmounts, legacyState } = {}) {
         return true;
       },
     },
-    base, campAmounts, seed: { anonymous: { id: 10, amount: 999900 }, entries: [] },
+    base, campAmounts, realtime, seed: { anonymous: { id: 10, amount: 999900 }, entries: [] },
     secret: 'a fake session key for isolated tests',
     setupHash: createHash('sha256').update(`${initialPassword}\0${expectedCode}`).digest('hex'),
   });
@@ -77,6 +77,28 @@ test('Guest and member accounts cannot add donors or claim the reserved administ
   assert.match(logout.headers.get('Set-Cookie'), /Max-Age=0/);
   assert.deepEqual(await logout.json(), { user: null });
   assert.deepEqual(await (await api.account(request(null, cookie + 'tampered'))).json(), { user: null });
+});
+
+test('A live roster version changes after a save and serves the updated public roster', async () => {
+  const realtime = { url: 'https://fixture.supabase.co', publishableKey: 'sb_publishable_fixture' };
+  const api = fixture({ realtime });
+  const first = await api.supporters(request());
+  const etag = first.headers.get('ETag');
+  assert.ok(etag);
+  assert.deepEqual((await first.json()).rosterRealtime, realtime);
+
+  const checkVersion = () => api.supporters(new Request(origin+'/api/supporters', { headers: { 'If-None-Match': etag } }));
+  assert.equal((await checkVersion()).status, 304);
+  const cookie = getCookie(await api.account(request(setup)));
+  assert.equal((await api.supporters(request({ ...donation, requestId: randomUUID() }, cookie))).status, 201);
+
+  const changed = await checkVersion();
+  assert.equal(changed.status, 200);
+  assert.notEqual(changed.headers.get('ETag'), etag);
+  const published = await changed.json();
+  const record = published.campContributors.find(row => row.name === donation.name);
+  assert.equal(record.ornament, 'sapling');
+  assert.equal(Object.hasOwn(record, 'amount'), false);
 });
 
 test('The one-time administrator setup requires its code and rotates the initial password', async () => {

@@ -1,7 +1,7 @@
 import { createHash, createHmac, randomBytes, scrypt, timingSafeEqual } from 'node:crypto';
 import { promisify } from 'node:util';
 import { RequestError } from './request-error.js';
-import { createDirectory, donorRequest } from './supporter-directory.js';
+import { createDirectory, donorRequest, rosterBaselineKey } from './supporter-directory.js';
 
 const deriveKey = promisify(scrypt);
 const passwordOptions = { N: 32768, r: 8, p: 1, maxmem: 64 * 1024 * 1024 };
@@ -83,11 +83,22 @@ function sameText(first, second) {
   return first.length === second.length && timingSafeEqual(Buffer.from(first), Buffer.from(second));
 }
 
-export function createSiteApi({ store, base, seed, campAmounts, secret, setupHash, secure = true }) {
-  const directory = createDirectory({ base, seed, campAmounts });
+export function createSiteApi({
+  store, base, seed, campAmounts, secret, setupHash, secure = true, useStoredBaseline = false, realtime = null,
+}) {
+  let directory = useStoredBaseline ? null : createDirectory({ base, seed, campAmounts });
   const cookieName = secure ? '__Host-tree-session' : 'tree-session';
   const signature = value => createHmac('sha256', secret).update(value).digest('base64url');
   const cookie = (value, maxAge) => `${cookieName}=${value}; Path=/; HttpOnly; SameSite=Strict; Max-Age=${maxAge}${secure ? '; Secure' : ''}`;
+
+  async function supporterDirectory() {
+    if (!directory) {
+      const stored = await store.read(rosterBaselineKey);
+      if (!stored?.value?.base || !stored.value.seed) throw new Error('The supporter roster has not been migrated.');
+      directory = createDirectory(stored.value);
+    }
+    return directory;
+  }
 
   function currentUser(request) {
     const prefix = `${cookieName}=`;
@@ -174,18 +185,27 @@ export function createSiteApi({ store, base, seed, campAmounts, secret, setupHas
   async function manageSupporters(request) {
     if (request.method !== 'GET') throw new RequestError(405, '지원하지 않는 요청입니다.');
     requireAdmin(request);
+    const directory = await supporterDirectory();
     const stored = await store.read(rosterKey);
     return json(directory.search(directory.readState(stored?.value), new URL(request.url).searchParams));
   }
 
   async function supporters(request) {
     if (request.method === 'GET') {
+      const directory = await supporterDirectory();
       const stored = await store.read(rosterKey);
       const { content, updates } = directory.snapshot(directory.readState(stored?.value));
-      return json({ ...content, updates });
+      const publicData = { ...content, updates };
+      if (!realtime) return json(publicData);
+      const etag = `"${digest(JSON.stringify([content.revision, stored?.version, realtime]))}"`;
+      if (request.headers.get('If-None-Match') === etag) {
+        return new Response(null, { status: 304, headers: { ETag: etag, 'Cache-Control': 'no-store' } });
+      }
+      return json({ ...publicData, rosterRealtime: realtime }, 200, { ETag: etag });
     }
     requireAdmin(request);
     const mutation = donorRequest(await readPost(request, 3_000_000));
+    const directory = await supporterDirectory();
     for (let attempt = 0; attempt < 6; attempt++) {
       const stored = await store.read(rosterKey);
       const current = directory.readState(stored?.value);

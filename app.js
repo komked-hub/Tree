@@ -2,6 +2,7 @@ import {
   ORNAMENT_LABELS, VILLAGES, createHomes, findHomes, loadDraft, loadPublished,
   numberLabel, onCommittedInput,
 } from './content.js';
+import { watchPublishedRoster } from './roster-live.js';
 import { createOrnament } from './ornaments.js';
 import {
   WORLD_WIDTH, CAMERA_HEIGHT, cameraForFloor, cameraForHome,
@@ -115,7 +116,11 @@ updateDirectoryHomes(content);
 const homes = directoryRosters.regular.homes;
 document.addEventListener('supporters-updated', event => {
   updateDirectoryHomes(event.detail);
-  if (currentRoute === 'directory') renderDirectory();
+  if (currentRoute === 'directory') {
+    const focusedPlaque = signGrid.contains(document.activeElement) && document.activeElement.dataset.signHome;
+    renderDirectory();
+    if (focusedPlaque) signGrid.querySelector(`[data-sign-home="${CSS.escape(focusedPlaque)}"]`)?.focus({ preventScroll: true });
+  }
 });
 const villages = Object.fromEntries(VILLAGES.map(village => {
   const villageHomes = homes.filter(home => home.village === village);
@@ -747,3 +752,4 @@ const focusInitialView = loadView.contains(document.activeElement);
 loadView.hidden = true;
 siteHeader.inert = false;
 showRoute(start, focusInitialView || !!start.home);
+watchPublishedRoster(published.rosterRealtime);
