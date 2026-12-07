@@ -5,7 +5,12 @@ const options = { access: 'private', token: process.env.BLOB_READ_WRITE_TOKEN };
 
 export const blobStore = {
   async read(key) {
-    const result = await get(directory + key, { ...options, useCache: false });
+    const result = await get(directory + key, {
+      ...options,
+      useCache: false,
+      // Conditional writes require the ETag of the stored, uncompressed object.
+      headers: { 'Accept-Encoding': 'identity' },
+    });
     if (!result) return null;
     return { value: await new Response(result.stream).json(), version: result.blob.etag };
   },
